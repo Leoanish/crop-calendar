@@ -1,0 +1,10 @@
+# Cloudflare Workers Builds deploys from the repo root, so point it at the worker's code.
+# (Same settings as worker/wrangler.toml. The Groq key is a secret, not stored here.)
+name = "crop-calendar-worker"
+main = "worker/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://leoanish.github.io"
+MODELS = "openai/gpt-oss-120b,openai/gpt-oss-20b"
+ALLOW_LOCALHOST = "0"
