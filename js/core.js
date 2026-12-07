@@ -54,7 +54,11 @@ function model(){
     let prev=P;for(const s of stages){if(s.dap==null)continue;lim(s,s.dap);if(s.med<=prev){const k=prev+1-s.med;s.med+=k;s.lo+=k;s.hi+=k;s.done=s.med<=T?1:0}prev=s.med;if(s.endp&&s.end!=null){lim(s.endp,s.end);if(s.endp.med<=s.med){s.endp.med=s.med+1;s.endp.hi=Math.max(s.endp.hi,s.endp.med)}}}}
   {const ob=obs[f.id]||{};let off=0;const sh=(o,k)=>({...o,med:o.med+k,lo:o.lo+k,hi:o.hi+k});for(const s of stages){const o=ob[s.n];if(o){const d=fromIso(o);if(d<=T&&d>=P){off=d-s.med;s.pmed=s.med;s.med=s.lo=s.hi=d;s.done=1;s.obs=1;if(s.endp)s.endp=sh(s.endp,off);continue}}if(off&&!s.done){Object.assign(s,sh(s,off));if(s.med<=T){s.med=T+1;s.lo=Math.min(s.lo,s.med);s.hi=Math.max(s.hi,s.med)}s.shift=off;if(s.endp)s.endp=sh(s.endp,off)}}}
   const stg=n=>stages.find(s=>s.n==n);
-  const occ=[];const push=(j,d,lo,hi,ex)=>occ.push({j,d,lo,hi,...ex});
+  const occ=[];
+  /* day-based packs: a job's days after planting move with the stages around it, so jobs and stages stay in step */
+  const pts=byDD?null:[[0,P],...stages.filter(s=>s.dap!=null&&!s.obs).map(s=>[s.dap*vf,s.med]),...stages.filter(s=>s.obs&&s.dap!=null).map(s=>[s.dap*vf,s.med])].sort((x,y)=>x[0]-y[0]);
+  const warp=x=>{if(!pts||pts.length<2)return P+x;x*=vf;let i=1;while(i<pts.length-1&&pts[i][0]<x)i++;const [a0,b0]=pts[i-1],[a1,b1]=pts[i];if(x>a1)return Math.round(b1+(x-a1));return Math.round(b0+(b1-b0)*(x-a0)/Math.max(1e-6,a1-a0))};
+  const push=(j,d,lo,hi,ex)=>{if(!byDD&&ex&&ex.dap!=null){const sh=warp(ex.dap)-(P+ex.dap);d+=sh;lo+=sh;hi+=sh}occ.push({j,d,lo,hi,...ex})};
   for(const j of C.jobs){
     if(j.dap!=null){const a=Array.isArray(j.dap)?j.dap[0]:j.dap,b=Array.isArray(j.dap)?j.dap[1]:a;
       if(j.every){const until=j.until!=null?j.until:b;let n=1;for(let x=a;x<=until;x+=j.every,n++){const ex={n,dap:x};if(j.boron&&j.boron.includes(x))ex.note="Add boron, 0.25 lb B/A, with this spray (Production Guide).";push(j,P+x,P+x,P+x,ex)}}

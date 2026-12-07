@@ -34,11 +34,11 @@ function dayItems(d){return{jobs:M.occ.filter(o=>o.d==d),mine:M.mine.filter(t=>t
 function drawCal(){if((S.mode||"month")=="week")drawWeek();else if((S.mode||"month")=="month")drawMonth();drawPanel();drawPop(false)}
 function drawSide(){drawPanel()}
 function drawDrawer(){}
-function ribbonHtml(){const {P,T,stages}=M;const ns=stages.filter(s=>!s.endp),last=ns.at(-1),E=Math.max(last.med+7,T+1,Math.min(M.LD,M.now)+1),span=E-P,pc=d=>Math.max(0,Math.min(100,(d-P)/span*100));
+function ribbonHtml(){const {P,T,stages}=M;const ns=stages.filter(s=>!s.endp),last=ns.at(-1),E=last.med+7,span=E-P,pc=d=>Math.max(0,Math.min(100,(d-P)/span*100));
   const segs=[{n:"Planted",a:P,c:PLANT},...ns.map(s=>({n:s.n,a:s.med,c:stC(stages.indexOf(s))}))];
   const bars=segs.map((g,i)=>{const b=i<segs.length-1?segs[i+1].a:E,w=pc(b)-pc(g.a);const nw=T>=g.a&&T<b;return`<button class="rseg${nw?" now":""}${g.a>T?" fut":""}" data-goto="${g.a}" style="--stc:${g.c};${nw?`--fp:${Math.round((T-g.a+1)/Math.max(1,b-g.a)*100)}%;`:""}--rtx:${String(g.c).startsWith("#")?txtOn(g.c):"#fff"};left:${pc(g.a)}%;width:${w}%" title="${esc(g.n)} · ${fmt(g.a)}"><span>${esc(g.n)}</span></button>`}).join("");
   const win=stages.filter(s=>s.endp).map(s=>`<div class="rwin" style="--stc:${stC(stages.indexOf(s))};left:${pc(s.med)}%;width:${pc(s.endp.med)-pc(s.med)}%" title="${esc(s.n)}"></div>`).join("");
-  return`<div class="rhead">${stageArt(ns.filter(s=>s.med<=T).at(-1)||null,34)}<b>Season</b><span>Day ${T-P} of about ${last.med-P}</span><span class="note">${fmt(P)} – ${fmt(last.med)}</span></div><div class="rtrack" data-p="${P}" data-span="${span}" title="Drag to move through the season">${bars}${win}<div class="rneedle" style="left:${pc(T)}%" role="slider" tabindex="0" aria-label="Calendar date" aria-valuemin="0" aria-valuemax="${span}" aria-valuenow="${T-P}" aria-valuetext="${fmtw(T)}"><i></i><span class="rtip"></span></div></div>`}
+  return`<div class="rhead">${stageArt(ns.filter(s=>s.med<=T).at(-1)||null,34)}<b>Season</b><span>${T>last.med?`${tr("Day")} ${T-P} · ${tr("season ended")} ${fmt(last.med)}`:`${tr("Day")} ${T-P} ${tr("of about")} ${last.med-P}`}</span><span class="note">${fmt(P)} – ${fmt(last.med)}</span></div><div class="rtrack" data-p="${P}" data-span="${span}" title="Drag to move through the season">${bars}${win}<div class="rneedle" style="left:${pc(T)}%" role="slider" tabindex="0" aria-label="Calendar date" aria-valuemin="0" aria-valuemax="${span}" aria-valuenow="${T-P}" aria-valuetext="${fmtw(T)}"><i></i><span class="rtip"></span></div></div>`}
 function drawView(){const m=S.mode||"month";
   document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-selected",b.dataset.mode==m));
   for(const k of VIEWS)$("v_"+k).hidden=k!=m;const mm=$("morem");if(mm){mm.open=false;mm.classList.toggle("on",["trends","records","report","learn","trials","packs","sync"].includes(m))}
@@ -56,7 +56,7 @@ function drawMonth(){
   const {P,T,fc,stages,END,Y,f}=M;
   const m=S.view,first=Date.UTC(+Y,m,1),d0=Math.round((first-j1())/DAY),nd=new Date(Date.UTC(+Y,m+1,0)).getUTCDate(),lead=new Date(first).getUTCDay();
   $("mon").innerHTML=esc(new Date(first).toLocaleDateString(LOC,{month:"long",timeZone:"UTC"}))+" <span>"+new Date(first).getUTCFullYear()+"</span>";
-  const last=stages.filter(s=>!s.endp).at(-1),cap=Math.min(END,last.med+3),wins=stages.filter(s=>s.endp);
+  const last=stages.filter(s=>!s.endp).at(-1),cap=Math.min(END,last.med+7),wins=stages.filter(s=>s.endp);
   const nts=notes[f.id]||{},sel=S.day;
   const days=[];for(let i=0;i<lead;i++)days.push(null);for(let k=0;k<nd;k++)days.push(d0+k);while(days.length%7)days.push(null);
   $("cal").style.setProperty("--rows",days.length/7);
