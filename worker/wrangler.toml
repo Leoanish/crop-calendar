@@ -1,0 +1,10 @@
+name = "crop-calendar-worker"
+main = "index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://leoanish.github.io"
+LLM_BASE = "https://openrouter.ai/api/v1"
+LLM_MODEL = "meta-llama/llama-3.3-70b-instruct"
+LLM_MODELS = "meta-llama/llama-3.3-70b-instruct,qwen/qwen-2.5-72b-instruct,mistralai/mistral-small-3.1-24b-instruct"
+# secrets: wrangler secret put BRAVE_KEY ; wrangler secret put LLM_KEY
