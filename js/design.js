@@ -50,7 +50,7 @@ function whyDate(o){const {P,stages,C,f}=M,j=o.j,u=C.heat.unit,L=[];
     if(s.shift)L.push(`Shifted ${s.shift>0?"+":""}${s.shift} days by a stage you logged.`);
     if(j.offset)L.push(`The job is set <b>${j.offset} days</b> ${j.offset>0?"after":"before"} the stage.`);if(j.every)L.push(`Repeats every <b>${j.every} days</b>${j.until?" until "+esc(j.until):""}; this is visit ${o.n}.`)}}
   L.push(`Heat units: ${esc(C.heat.note||"")}`);
-  return`<details class="why"><summary>${tr("Why this date?")}</summary><ul>${L.map(x=>`<li>${x}</li>`).join("")}</ul><p class="note">${tr("Source")}: ${srcLink(j.src)}${(j).by=="claude"?" · "+tr("timing is Claude's estimate"):(j).by=="ai"?" · "+tr("timing is the model's estimate"):""}</p>${j.q?`<blockquote class="srcq">“${esc(j.q)}”</blockquote>`:""}${j.rv?`<p class="note rvn">${tr("Second check")}: ${esc(j.rv)}</p>`:""}</details>`}
+  return`<details class="why"><summary>${tr("Why this date?")}</summary><ul>${L.map(x=>`<li>${x}</li>`).join("")}</ul><p class="note">${tr("Source")}: ${srcLink(j.src)}${(j).by=="claude"?" · "+tr("timing is Claude's estimate"):(j).by=="ai"?" · "+tr("timing is the model's estimate"):""}</p>${j.why?`<p class="note"><b>${tr("Why it matters")}:</b> ${esc(j.why)}</p>`:""}${j.q?`<blockquote class="srcq">“${esc(j.q)}”</blockquote>`:""}${j.rv?`<p class="note rvn">${tr("Second check")}: ${esc(j.rv)}</p>`:""}</details>`}
 /* ---- past seasons, comparison, research export ---- */
 let YOY=null;
 function seasonFor(y){const f=M.f,tmp={...f,id:"__tmp",plant:y+f.plant.slice(4)};if(!W[f.loc].yrs[String(y)])return null;const cur=S.fid,ct=S.t;fields.push(tmp);S.fid="__tmp";S.t=400;let m;try{m=model()}catch(e){m=null}fields.pop();S.fid=cur;S.t=ct;

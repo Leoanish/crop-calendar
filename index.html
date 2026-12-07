@@ -1282,6 +1282,14 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
 .scb.guide{background:color-mix(in srgb,var(--leaf) 16%,var(--solid));color:var(--leaf)}.scb.paper{background:color-mix(in srgb,#2F6FD6 14%,var(--solid));color:#2F6FD6}.scb.est{background:color-mix(in srgb,#E3A21A 18%,var(--solid));color:#9a6a00}
 .srcq{margin:8px 0 0;padding:6px 10px;border-left:3px solid color-mix(in srgb,var(--ink) 20%,transparent);font-style:italic;color:color-mix(in srgb,var(--ink) 75%,transparent)}
 .rvn{margin:6px 0 0;color:#9a6a00}.scl{display:inline-block;margin-top:8px;font-weight:500;color:var(--leaf)}
+/* v28 polish: lighter day colour, dot job chips, day card list, sources summary */
+#cal .day.ph{background:color-mix(in oklch,var(--stc) 10%,var(--solid))}
+#cal .ci:not(.ms){display:flex;align-items:center;gap:5px}
+#cal .ci:not(.ms)::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.85}
+.dcj{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.dcj li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.dcj li .note{flex-basis:100%;margin:0}
+.srcsum{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}.srcsum span{font:500 12px var(--sans);padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--ink) 6%,var(--solid))}
+.srcsum .g{color:var(--leaf)}.srcsum .p{color:#2F6FD6}.srcsum .e{color:#9a6a00}
+.srcf{margin-left:auto;float:right;font:500 12px var(--sans)}
 </style>
 </head>
 <body>
