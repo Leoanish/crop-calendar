@@ -54,11 +54,21 @@ async function geoSearch(q){const r=await fetch(`${OMG}?name=${encodeURIComponen
   return(d.results||[]).map(x=>({name:x.name,admin1:x.admin1||"",country:x.country||"",cc:x.country_code||"",lat:x.latitude,lon:x.longitude,elev:x.elevation}))}
 const placeLabel=p=>[p.name,p.admin1&&p.admin1!=p.name?p.admin1:"",p.country].filter(Boolean).join(", ");
 
+/* why a worker call failed with no readable answer */
+async function workerWhy(){const o=location.origin,w=AI.worker.replace(/\/$/,"");
+  try{const r=await fetch(w+"/health",{signal:AbortSignal.timeout(15000)});const h=await r.json();
+    if(!h.keyConfigured)return tr("The worker has no Groq key. In the worker folder run: npx wrangler secret put GROQ_API_KEY");
+    return tr("The worker is up, but the request was cut off before Groq answered. Try again in a minute.")}
+  catch(e){return tr("The page can't reach the worker.")+" "+tr("Either it is down, or it doesn't allow this page")+` (${o}). `+tr("Open")+` ${w}/health `+tr("to check, and make sure ALLOWED_ORIGINS in worker/wrangler.toml includes")+` ${o}`}}
 /* ---------- one model call: hosted worker (/groq), the visitor's own Groq key, or Claude inside the artifact ---------- */
 const clean=t=>String(t||"").replace(/【[^】]*】/g,"");
 async function gq(messages,o={}){
   if(AI.mode=="worker"&&/^https:\/\//.test(AI.worker)){let d;try{d=await aiPost("/groq",{messages,browse:!!o.browse,json:!!o.json,max_tokens:o.max||2500},o.browse?170000:110000)}
-    catch(e){if(/HTTP 404|not found/i.test(String(e.message)))throw new Error(tr("Your worker is out of date. In the worker folder run: npx wrangler deploy"));throw e}
+    catch(e){if(/HTTP 404|not found/i.test(String(e.message)))throw new Error(tr("Your worker is out of date. In the worker folder run: npx wrangler deploy"));
+      if(e instanceof TypeError){/* no readable answer: retry once, then say why */
+        try{d=await aiPost("/groq",{messages,browse:!!o.browse,json:!!o.json,max_tokens:o.max||2500},o.browse?170000:110000)}
+        catch(e2){if(!(e2 instanceof TypeError))throw e2;throw new Error(await workerWhy())}}
+      else throw e}
     return{text:clean(d.text),model:d.model||""}}
   if(AI.mode=="key"&&/^gsk_/.test(AI.key||"")){const pref=AI.gmodel||"openai/gpt-oss-120b";
     let models=[pref,"openai/gpt-oss-120b","openai/gpt-oss-20b","llama-3.3-70b-versatile"].filter((m,i,a)=>a.indexOf(m)==i);if(o.browse)models=models.filter(m=>m.startsWith("openai/gpt-oss"));let last="";
