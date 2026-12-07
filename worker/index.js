@@ -18,7 +18,7 @@
    GET / or /health -> {ok, service, models, keyConfigured, find, search} */
 const J = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", ...h } });
 const cors = (env, origin) => ({
-  "access-control-allow-origin": origin && allowed(env, origin) ? origin : "null",
+  "access-control-allow-origin": origin || "*",
   "access-control-allow-methods": "POST, GET, OPTIONS",
   "access-control-allow-headers": "content-type",
   "access-control-expose-headers": "retry-after, x-model",
@@ -26,7 +26,8 @@ const cors = (env, origin) => ({
 });
 const groqKey = env => env.GROQ_API_KEY || env.GROQ_KEY || "";
 const MODELS = env => (env.MODELS || env.GROQ_MODEL || "openai/gpt-oss-120b,openai/gpt-oss-20b").split(",").map(s => s.trim()).filter(Boolean);
-const allowed = (env, o) => (env.ALLOW_LOCALHOST === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) || (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "https://leoanish.github.io").split(",").map(s => s.trim()).filter(Boolean).some(a => a === o || (a.endsWith("*") && o.startsWith(a.slice(0, -1))));
+const norm = o => String(o || "").trim().toLowerCase().replace(/\/+$/, "");
+const allowed = (env, o) => (env.ALLOW_LOCALHOST === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) || (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "https://leoanish.github.io").split(",").map(s => s.trim()).filter(Boolean).map(norm).some(a => a === norm(o) || (a.endsWith("*") && norm(o).startsWith(a.slice(0, -1))));
 const okUrl = u => { try { const x = new URL(u); return (x.protocol === "https:" || x.protocol === "http:") && !/^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(x.hostname) && !x.hostname.endsWith(".internal"); } catch { return false; } };
 
 async function search(env, q) {
@@ -155,7 +156,7 @@ export default {
     const h = cors(env, origin);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
     if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
-    if (!allowed(env, origin)) return J({ error: "origin not allowed" }, 403, h);
+    if (!allowed(env, origin)) return J({ error: `This worker doesn't allow ${origin || "this page"}. Add it to ALLOWED_ORIGINS in worker/wrangler.toml.` }, 403, h);
     if (env.LIMITER) {
       const { success } = await env.LIMITER.limit({ key: req.headers.get("CF-Connecting-IP") || "anon" });
       if (!success) return J({ error: "Too many requests from this address. Wait a minute." }, 429, { ...h, "retry-after": "30" });
