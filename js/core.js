@@ -26,14 +26,19 @@ function rng(seed){let s=seed%2147483647||7;return()=>(s=s*16807%2147483647)/214
 function gauss(r){return Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(2*Math.PI*r())}
 function heat(c,h,l){const C=R.crops[c].heat;if(C.unit=="days")return 1;if(h==null||l==null)return 0;if(C.unit=="DD60")return Math.max(0,(h+l)/2-C.base);if(C.floor){h=Math.max(h,C.floor);l=Math.max(l,C.floor)}return Math.max(0,(Math.min(h,C.cap||200)+l)/2-C.base)}
 const pct=(v,p)=>v[Math.min(v.length-1,Math.max(0,Math.round(p*(v.length-1))))];
+/* today in the visitor's own time zone */
+const todayIso=()=>{const n=new Date();return`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-${String(n.getDate()).padStart(2,"0")}`},todayIdx=()=>fromIso(todayIso());
 function lastDay(f){const a=W[f.loc].yrs[f.plant.slice(0,4)].hi;let i=a.length-1;while(i>0&&a[i]==null)i--;return i}
 function model(){
-  const f=F(),L=W[f.loc],Y=f.plant.slice(0,4),act=L.yrs[Y],C=R.crops[f.crop],P=fromIso(f.plant),LD=lastDay(f);
-  if(S.t==null)S.t=isOwn(f)?Math.max(0,Math.min(LD,fromIso(new Date().toISOString().slice(0,10)))-P):Math.max(0,Math.min(50,LD-P));
-  const END=Math.min(729,((L.norm&&L.norm.hi.length)||365)-1),T=Math.max(P,Math.min(P+S.t,LD));
+  const f=F(),L=W[f.loc],Y=f.plant.slice(0,4),act=L.yrs[Y],C=R.crops[f.crop],P=fromIso(f.plant),END=Math.min(729,((L.norm&&L.norm.hi.length)||365)-1),now=todayIdx();
+  /* planting after the last recorded day (a season still to come): fill the rest with normals, marked as filled */
+  if(act.hi[P]==null){const fl=new Set(act.fill||[]);for(let d=Math.max(0,P-14);d<=END;d++)if(act.hi[d]==null){act.hi[d]=Math.round(L.norm.hi[d]);act.lo[d]=Math.round(L.norm.lo[d]);act.pr[d]=0;fl.add(d)}act.fill=[...fl]}
+  const LD=lastDay(f),pre=isOwn(f)&&now<P;
+  if(S.t==null)S.t=isOwn(f)?Math.max(0,Math.min(LD,now)-P):Math.max(0,Math.min(50,LD-P));
+  const T=Math.max(P,Math.min(P+S.t,LD));
   const ens=L.good.filter(y=>String(y)!==Y).map(y=>L.yrs[String(y)]);
   const fill=new Set(act.fill||[]);
-  const fc={};for(let k=1;k<=7;k++){const d=T+k;if(d>END||act.hi[d]==null)break;const r=rng(d*13+f.loc.length*7+ +Y);fc[d]={hi:Math.round(act.hi[d]+gauss(r)*k*.45),lo:Math.round(act.lo[d]+gauss(r)*k*.35),pr:act.pr[d]>=5?Math.max(40,88-6*k):Math.min(45,8+5*k)}}
+  const fc={};for(let k=1;k<=7;k++){const d=T+k;if(d>END||act.hi[d]==null||fill.has(d))break;const r=rng(d*13+f.loc.length*7+ +Y);fc[d]={hi:Math.round(act.hi[d]+gauss(r)*k*.45),lo:Math.round(act.lo[d]+gauss(r)*k*.35),pr:act.pr[d]>=5?Math.max(40,88-6*k):Math.min(45,8+5*k)}}
   const hn=d=>heat(f.crop,L.norm.hi[d],L.norm.lo[d]),hd=(y,d)=>y.hi[d]==null?hn(d):heat(f.crop,y.hi[d],y.lo[d]);
   const accd={},rcum={},ncum={},nrc={};let acc=0,rain=0,na=0,nr=0;
   for(let d=P;d<=END;d++){na+=hn(d);nr+=L.norm.pr[d];ncum[d]=na;nrc[d]=nr;if(d<=T){acc+=hd(act,d);rain+=act.pr[d];accd[d]=acc;rcum[d]=rain}}
@@ -71,7 +76,7 @@ function model(){
   if(f.crop=="peanut"&&P<doy("05-10"))pw.push("Planted before May 10: higher tomato spotted wilt risk; check Peanut Rx.");
   const lastS=stages.at(-1),span=Math.max(60,Math.min(END,Math.max(lastS.hi,lastS.endp?lastS.endp.hi:0)+10)-P);
   const frostP={};for(let d=0;d<=END;d++)frostP[d]=ens.filter(y=>y.lo[d]!=null&&y.lo[d]<=32).length/Math.max(1,ens.length);
-  return M={f,L,act,C,P,T,LD,END,fc,fill,acc,rain,accd,rcum,ncum,nrc,proj,stages,occ,mine,pw,Y,span,hd,hn,ens,frostP};
+  return M={f,L,act,C,P,T,LD,END,now,pre,fc,fill,acc,rain,accd,rcum,ncum,nrc,proj,stages,occ,mine,pw,Y,span,hd,hn,ens,frostP};
 }
 const estL=x=>x&&x.by=="ai"?tr("Model's estimate"):"Claude's estimate";
 const srcLink=k=>{const s=R.sources[k];return s?`<a href="${esc(s.u)}">${esc(s.t)}</a>`:""};

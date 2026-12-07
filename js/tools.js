@@ -93,21 +93,7 @@ function drawReplant(){const b=M.C.base,t=RPT[b]||[1,""];if(!RP.target||RP.f!=M.
 <form class="form rpf" id="rpf"><div class="two"><label>Stand you counted (${esc(t[1])})<input type="number" name="stand" min="0" step="any" value="${esc(RP.stand)}"></label><label>Target stand<input type="number" name="target" min="0" step="any" value="${esc(RP.target)}"></label></div><label>Possible replant date<input type="date" name="date" value="${esc(RP.date)}"></label></form>
 ${pct!=null?`<div class="dzc" style="--lc:${pct>=.75?"var(--go)":pct>=.5?"var(--cau)":"var(--bad)"}"><div class="dzh"><b>${Math.round(pct*100)}% of target</b></div><p class="note">${pct>=.75?"Usually not worth replanting at this stand if it's even (Claude's rule of thumb).":pct>=.5?"Borderline. Check for gaps and weigh the later dates below.":"Thin stand. Replanting may pay if the date is still in the window."}</p></div>`:""}${cmp}`}
 
-/* ---------- harvest drydown (corn, sorghum) ---------- */
-function drawDrydown(){const b=M.C.base,v=$("v_drydown");if(b!="corn"&&b!="sorghum"){v.innerHTML=`${thead("Harvest drydown")}<p class="note">Drydown planning is for corn and grain sorghum fields. Pick one of those fields to use it.</p>`;return}
-  const bl=M.stages.find(s=>/black layer|physiological maturity/i.test(s.n));if(!bl){v.innerHTML=`${thead("Harvest drydown")}<p class="note">This pack has no maturity stage.</p>`;return}
-  const start=b=="corn"?32:30,tg=[25,20,17,15.5];let mo=start,d=bl.med,hits={},gd=0;
-  for(;d<=bl.med+90&&d<365;d++){const h=d<=M.T?M.act.hi[d]:M.L.norm.hi[d],l=d<=M.T?M.act.lo[d]:M.L.norm.lo[d];if(h==null)continue;const g=Math.max(0,(Math.min(h,86)+Math.max(l,50))/2-50);gd+=g;mo-=g/(mo>25?20:30);for(const t of tg)if(!hits[t]&&mo<=t)hits[t]=d;if(mo<=15.5)break}
-  v.innerHTML=`${thead("Harvest drydown",`${esc(M.f.name)}: grain moisture after ${esc(bl.n)} (${fmt(bl.med)}), starting near ${start}%. Roughly 20 degree days per point of moisture down to 25%, then about 30 per point as drying slows. These rates are Claude's estimate from the GDD drydown method; check moisture with a meter before harvest.`)}
-<div class="ddl">${tg.map(t=>`<div class="dzc"><div class="dzh"><b>${t}% moisture</b><span>${hits[t]?fmt(hits[t]):"after the window"}</span></div><p class="note">${t==25?"Field drying is fast to here.":t==20?"Common harvest start with a dryer.":t==17?"Little drying cost.":"Safe to store without drying."}${hits[t]?` · ${hits[t]-bl.med} days after ${esc(bl.n)}`:""}</p></div>`).join("")}</div>`}
-
-/* ---------- hybrid heat units ---------- */
-function drawHybrid(){const C=M.C,byDD=C.model!="dap-heat",last=C.stages.filter(s=>s.dd!=null&&!s.end).at(-1),f=M.f;
-  $("v_hybrid").innerHTML=`${thead("Hybrid heat units",byDD?`Seed companies list heat units to black layer or maturity for each hybrid or variety. Enter yours for ${esc(f.name)} and every stage and job rescales to it. The pack's default is ${last?last.dd.toLocaleString():"?"} ${esc(C.heat.unit)} to ${esc(last?last.n:"the last stage")}.`:`${esc(C.name)} is timed by days after planting. Use Variety maturity in Edit field instead.`)}
-${byDD&&last?`<form class="form" id="hybf"><div class="two"><label>${esc(C.heat.unit)} to ${esc(last.n)} for your hybrid<input type="number" name="g" min="${Math.round(last.dd*.7)}" max="${Math.round(last.dd*1.3)}" value="${esc(f.gddbl||"")}" placeholder="${last.dd}"></label><label>Hybrid name<input name="h" maxlength="40" value="${esc(f.hyb||"")}" placeholder="Optional"></label></div><div class="inline"><button class="btn sm pri" type="submit">Use these heat units</button>${f.gddbl?`<button class="btn sm" type="button" id="hybclr">Back to the pack default</button>`:""}<span class="note" id="hybmsg" aria-live="polite"></span></div></form>
-${f.gddbl?`<p class="ok">Using ${(+f.gddbl).toLocaleString()} ${esc(C.heat.unit)}${f.hyb?" for "+esc(f.hyb):""}: every stage is scaled by ${(f.gddbl/last.dd).toFixed(2)}. This replaces the early / mid / full setting.</p>`:""}`:""}`}
-
-const TOOLDV={res:()=>drawRes(),quiz:()=>drawQuizTool(),journal:()=>drawJournal(),spray:drawSpray,brief:drawBrief,disease:drawDisease,insects:drawInsects,frost:drawFrost,replant:drawReplant,drydown:drawDrydown,hybrid:drawHybrid};
+const TOOLDV={res:()=>drawRes(),quiz:()=>drawQuizTool(),journal:()=>drawJournal(),spray:drawSpray,brief:drawBrief,disease:drawDisease,insects:drawInsects,frost:drawFrost,replant:drawReplant};
 function toolEvents(){
   document.addEventListener("click",e=>{const t=e.target;
     if(t.closest("#rtog")){TOPEN=TOPEN?0:1;store.set("cc_topen",TOPEN);drawRail();return}
@@ -118,6 +104,5 @@ function toolEvents(){
     if(t.id=="hybclr"){delete M.f.gddbl;delete M.f.hyb;save();render();return}
   },true);
   document.addEventListener("change",e=>{const fm=e.target.form;if(fm&&fm.id=="rpf"){RP.stand=fm.elements.stand.value;RP.target=fm.elements.target.value;RP.date=fm.elements.date.value;drawReplant()}},true);
-  document.addEventListener("submit",e=>{const fm=e.target;if(fm.id=="hybf"){e.preventDefault();e.stopPropagation();const g=+fm.elements.g.value;if(g>0){M.f.gddbl=g;M.f.hyb=fm.elements.h.value.trim().slice(0,40)}save();render()}},true);
   document.addEventListener("keydown",e=>{const k=e.target.closest&&e.target.closest("[data-spk]");if(k&&(e.key=="Enter"||e.key==" ")){e.preventDefault();k.click()}});
   document.addEventListener("keydown",e=>{if((e.key=="Enter")&&e.target.closest&&e.target.closest("#rpf"))e.preventDefault()},true)}

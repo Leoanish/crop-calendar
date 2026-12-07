@@ -1238,6 +1238,10 @@ body.cc-dark .rq.paper .rk{color:#8fc3e6}
 @media(max-width:700px){.srcrow{grid-template-columns:52px 1fr 28px}.srcrow .note{display:none}}
 .demobar{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:14px;background:color-mix(in srgb,#fde725 22%,var(--solid));border:1px solid color-mix(in srgb,#bddf26 60%,var(--line));font-size:14px}.demobar span{flex:1}
 .wmap svg{max-width:460px}.wgt{font-size:9px;fill:var(--mute)}.wmap .wgl{stroke:var(--line);stroke-width:.6}
+/* v25: keep the section tabs whole; the search box gives way first */
+header.top nav.secs,header.top nav.secs>button{flex-shrink:0}
+header.top nav.secs>button>span{flex-shrink:0}
+header.top .seg{flex-shrink:0}
 </style>
 </head>
 <body>
