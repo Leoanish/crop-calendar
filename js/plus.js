@@ -22,7 +22,7 @@ function liveWindows(hrs){const days={};hrs.forEach(x=>{(days[x.k]=days[x.k]||[]
     win.sort((p,q)=>(q.b-q.a)-(p.b-p.a));return{k,day,win:win.filter(w=>w.b>w.a||w.xs.length>=1)}})}
 const hh=h=>{const d=new Date(2026,0,1,h);return d.toLocaleTimeString(LOC,{hour:"numeric"})};
 function liveHtml(loc){const c=LIVE[loc],L=W[loc];
-  const head=`<div class="liveh"><span class="livedot"></span><b>${tr("Best hours to spray")}</b><span class="lvpill">${tr("Live")} · weather.gov</span><span class="note">${esc(L?L.name:"")} · ${tr("real forecast from now on. The demo date above doesn't change it.")}</span>${c&&c.st!="load"?`<button class="btn sm ghost" id="liverf">${tr("Refresh")}</button>`:""}</div>`;
+  const head=`<div class="liveh"><span class="livedot"></span><b>${tr("Best hours to spray")}</b><span class="lvpill">${tr("Live")} · weather.gov</span><span class="note">${esc(L?L.name:"")} · ${tr("real forecast from now on.")}</span>${c&&c.st!="load"?`<button class="btn sm ghost" id="liverf">${tr("Refresh")}</button>`:""}</div>`;
   if(!c||c.st=="load")return head+`<div class="lvload"><i></i><i></i><i></i></div>`;
   if(c.st=="err")return head+`<p class="note lverr">${tr("weather.gov couldn't be reached from this view. Open the calendar in the Claude desktop app or its own browser tab for live hours. The week above uses recorded weather.")} <button class="lnk" id="liverf">${tr("Try again")}</button></p>`;
   const D=liveWindows(c.hrs),col=l=>["var(--go)","var(--cau)","var(--bad)"][l];
