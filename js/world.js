@@ -214,7 +214,10 @@ Rules: 5 to 9 stages in time order from emergence to maturity or harvest, each w
   /* keep what was found as resources too, so they show next to matching jobs */
   S2.forEach((x,i)=>{if(RES.some(r=>resKey(r)==resKey(x)))return;RES.push({id:"r"+Date.now()+i,title:x.title,org:x.org,url:x.url,kind:x.kind,topic:x.topic,why:x.why,crop:k,cropName:C.name,area:L.name,at:Date.now(),src:"groq",pin:false,use:true,note:""})});saveRes();
   return k}
-{const _mp=mergePacks;mergePacks=function(){_mp();for(const C of Object.values(packs))if(C&&C.srcs)Object.assign(R.sources,C.srcs)}}
+/* window stages (with an end day) sit beside the main stages; the calendar needs at least 3 main stages and a main last stage */
+function fixWindows(C){if(!C||!Array.isArray(C.stages)||!C.stages.length)return;const st=C.stages;delete st.at(-1).end;
+  if(st.filter(x=>x.end==null).length<3)st.forEach(x=>delete x.end)}
+{const _mp=mergePacks;mergePacks=function(){for(const C of Object.values(packs))fixWindows(C);_mp();for(const C of Object.values(packs))if(C&&C.srcs)Object.assign(R.sources,C.srcs)}}
 
 /* ---------- the new-field wizard: anywhere (Open-Meteo) or a US NOAA station ---------- */
 const inBox=(L,b)=>L.lat>=b[0]&&L.lat<=b[1]&&L.lon>=b[2]&&L.lon<=b[3];
@@ -323,7 +326,7 @@ Object.assign(DICT.pt,{"Your places":"Seus locais","Place":"Local","Area (option
 {const _dv=drawView;drawView=function(){_dv.apply(this,arguments);const vm=document.querySelector(".vmain");if(!vm||!M)return;let b=$("demobar");
   const none=!fields.some(isOwn);document.body.classList.toggle("nofld",none);
   const pc=$("plaincal");
-  if(none){if(!b){vm.insertAdjacentHTML("afterbegin",`<div id="demobar" class="demobar empty">${ico("fields",22)}<div><b>${tr("No fields yet")}</b><span>${tr("Set up a field to get its calendar: any crop, anywhere, from your planting date.")}</span></div><button class="btn pri" id="demowiz">${ico("plus",14)} ${tr("Set up my field")}</button></div><div id="plaincal"></div>`)}drawPlain()}
+  if(none){if(!b){vm.insertAdjacentHTML("afterbegin",`<div id="demobar" class="demobar empty">${ico("fields",22)}<div><b>${tr("No fields yet")}</b><span>${tr("Set up a field to get its calendar: any crop, anywhere, from your planting date.")} ${tr("Your fields are saved only in this browser; no one else can see them.")}</span></div><button class="btn pri" id="demowiz">${ico("plus",14)} ${tr("Set up my field")}</button></div><div id="plaincal"></div>`)}drawPlain()}
   else{if(b)b.remove();if(pc)pc.remove()}}}
 /* with no fields, a plain month calendar */
 let PLM=0;
@@ -475,3 +478,4 @@ Object.assign(DICT.pt,{"Before planting":"Antes do plantio","Planting day":"Dia 
 Object.assign(DICT.es,{"Calendar refined with":"Calendario mejorado con","sources for your location":"fuentes para su ubicación","timings confirmed":"fechas confirmadas","Reading more sources for your location in the background…":"Leyendo más fuentes para su ubicación en segundo plano…","Undo":"Deshacer","See sources":"Ver fuentes"});
 Object.assign(DICT.pt,{"Calendar refined with":"Calendário refinado com","sources for your location":"fontes para o seu local","timings confirmed":"datas confirmadas","Reading more sources for your location in the background…":"Lendo mais fontes para o seu local em segundo plano…","Undo":"Desfazer","See sources":"Ver fontes"});
 Object.assign(DICT.es,{"stage timing changed":"fecha de etapa cambió"});Object.assign(DICT.pt,{"stage timing changed":"data de estádio mudou"});
+Object.assign(DICT.es,{"Your fields are saved only in this browser; no one else can see them.":"Sus campos se guardan solo en este navegador; nadie más puede verlos."});Object.assign(DICT.pt,{"Your fields are saved only in this browser; no one else can see them.":"Seus talhões ficam salvos só neste navegador; ninguém mais pode vê-los."});
