@@ -25,7 +25,7 @@ const cors = (env, origin) => ({
   "access-control-max-age": "86400", vary: "Origin",
 });
 const groqKey = env => env.GROQ_API_KEY || env.GROQ_KEY || "";
-const MODELS = env => (env.MODELS || env.GROQ_MODEL || "openai/gpt-oss-120b,openai/gpt-oss-20b").split(",").map(s => s.trim()).filter(Boolean);
+const MODELS = env => (env.MODELS || env.GROQ_MODEL || "openai/gpt-oss-120b,openai/gpt-oss-20b,llama-3.3-70b-versatile,meta-llama/llama-4-scout-17b-16e-instruct").split(",").map(s => s.trim()).filter(Boolean);
 const norm = o => String(o || "").trim().toLowerCase().replace(/\/+$/, "");
 const allowed = (env, o) => (env.ALLOW_LOCALHOST === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) || (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "https://leoanish.github.io").split(",").map(s => s.trim()).filter(Boolean).map(norm).some(a => a === norm(o) || (a.endsWith("*") && norm(o).startsWith(a.slice(0, -1))));
 const okUrl = u => { try { const x = new URL(u); return (x.protocol === "https:" || x.protocol === "http:") && !/^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(x.hostname) && !x.hostname.endsWith(".internal"); } catch { return false; } };
@@ -94,19 +94,36 @@ async function groq(env, body, prefer) {
   if (body.tools) models = models.filter(m => m.startsWith("openai/gpt-oss")); // only gpt-oss has browser_search
   if (!models.length) models = ["openai/gpt-oss-120b"];
   let last = "";
-  for (const model of models) {
-    const payload = { ...body, model }; if (model.startsWith("openai/gpt-oss")) payload.reasoning_effort = "low";
-    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + groqKey(env) }, body: JSON.stringify(payload),
-    });
-    const d = await r.json().catch(() => ({}));
-    if (r.ok) { d._model = model; return d; }
-    const msg = (d.error && d.error.message) || "";
-    if (r.status === 401) throw new Error("Groq rejected the key. Run: npx wrangler secret put GROQ_API_KEY");
-    if (r.status === 429 || r.status === 413 || r.status >= 500 || /tokens per minute|TPM/i.test(msg)) { last = msg || ("Groq " + r.status); continue; }
-    throw new Error("Groq " + r.status + " " + msg.slice(0, 200));
+  const sleep = ms => new Promise(res => setTimeout(res, ms));
+  for (let round = 0; round < 2; round++) {
+    let wait = 0;
+    for (const model of models) {
+      const payload = { ...body, model }; if (model.startsWith("openai/gpt-oss")) payload.reasoning_effort = "low";
+      if (!model.startsWith("openai/gpt-oss")) delete payload.reasoning_effort;
+      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + groqKey(env) }, body: JSON.stringify(payload),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) { d._model = model; return d; }
+      const msg = (d.error && d.error.message) || "";
+      if (r.status === 401) throw new Error("Groq rejected the key. Add GROQ_API_KEY as a Secret on the worker.");
+      if (r.status === 429 || r.status === 413 || r.status >= 500 || /tokens per minute|TPM|rate limit/i.test(msg)) {
+        last = msg || ("Groq " + r.status);
+        // Groq says how long to wait ("try again in 7.5s" or a retry-after header); remember the shortest wait
+        const m = /try again in\s+(?:(\d+)m)?([\d.]+)s/i.exec(msg), ra = +r.headers.get("retry-after");
+        const w = m ? ((+m[1] || 0) * 60 + parseFloat(m[2])) * 1000 : ra ? ra * 1000 : 8000;
+        if (r.status !== 413) wait = wait ? Math.min(wait, w) : w;
+        continue;
+      }
+      if (body.response_format && /json|response_format/i.test(msg)) throw new Error("json " + msg.slice(0, 160));
+      if (/model.*(not found|does not exist|decommissioned)|not supported/i.test(msg)) { last = msg; continue; }
+      throw new Error("Groq " + r.status + " " + msg.slice(0, 200));
+    }
+    // every model was busy: wait as long as Groq asked (up to 25 s) and try once more
+    if (round === 0 && wait && wait <= 25000) { await sleep(wait + 300); continue; }
+    break;
   }
-  throw new Error("Groq is busy for every model right now (" + last.slice(0, 120) + "). Wait a minute, pick fewer topics, or move to Groq's Developer plan.");
+  throw new Error("Groq's free plan is at its per-minute limit (" + last.slice(0, 90) + "). Wait about a minute and try again, or move to Groq's Developer plan for higher limits.");
 }
 
 // /groq: the page sends the conversation; the worker adds the key, picks the model (with fallback) and returns the text.

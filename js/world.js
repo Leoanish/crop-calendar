@@ -68,6 +68,8 @@ async function gq(messages,o={}){
       if(e instanceof TypeError){/* no readable answer: retry once, then say why */
         try{d=await aiPost("/groq",{messages,browse:!!o.browse,json:!!o.json,max_tokens:o.max||2500},o.browse?170000:110000)}
         catch(e2){if(!(e2 instanceof TypeError))throw e2;throw new Error(await workerWhy())}}
+      else if(/per-minute limit|rate limit|busy/i.test(String(e.message))&&!o._again){/* Groq's free plan resets each minute: wait once, then retry */
+        if(o.onWait)o.onWait();await new Promise(r=>setTimeout(r,35000));return gq(messages,{...o,_again:1})}
       else throw e}
     return{text:clean(d.text),model:d.model||""}}
   if(AI.mode=="key"&&/^gsk_/.test(AI.key||"")){const pref=AI.gmodel||"openai/gpt-oss-120b";
