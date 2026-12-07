@@ -94,7 +94,8 @@ function boot(){useLangTable();LASTS=snapshot();if(S.mode=="records")S.mode="jou
     if(e.target.closest("[data-close]")||e.target.id=="scrim"){S.pop=0;drawPop(false);const c=document.querySelector(`#cal .day[data-day="${S.day}"]`);if(c)c.focus({preventScroll:true});return}
     const um=e.target.closest("[data-unmove]");if(um){const o=M.occ[+um.dataset.unmove];if(o){delete moved[o.key];S.day=o.orig;render()}return}
     const md2=e.target.closest("[data-mydel]");if(md2){mytasks[M.f.id]=(mytasks[M.f.id]||[]).filter(k=>k.id!=md2.dataset.mydel);render();return}
-    if(e.target.id=="delf"){$("esheet").hidden=true;fields=fields.filter(f=>f.id!=M.f.id);S.fid=fields[0].id;S.t=null;S.view=null;S.day=null;S.wk=null;fieldOpts();render();return}
+    if(e.target.id=="delf"){const bt=e.target;if(!bt.dataset.sure){bt.dataset.sure=1;bt.textContent=tr("Tap again to delete");bt.classList.add("danger");return}
+      $("esheet").hidden=true;const gone=M.f.id,own=fields.filter(f=>isOwn(f)&&f.id!=gone);fields=buildFields(own);store.set("cc_fields",own);S.fid=(own[0]||fields[0]).id;S.t=null;S.view=null;S.day=null;S.wk=null;fieldOpts();render();if(!own.length)wizOpen();return}
     if(e.target.id=="copy"){const txt=keyDates();(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>{$("copied").textContent="Copied."}).catch(()=>{$("copied").textContent="Copy was blocked. "+txt})}
     if(e.target.id=="notify"&&DESK){const due=M.occ.filter(o=>o.d>=M.T&&o.d<=M.T+2&&!o.chk).map(o=>o.j.t+" ("+fmt(o.d)+")");DESK.notification.show({body:(M.f.name+": "+(due.length?due.join(", "):"nothing due in the next 2 days")).slice(0,300)}).catch(()=>{$("copied").textContent="Notifications are off for this app."})}
     if(e.target.id=="install"&&DESK0)DESK0.install.request().catch(()=>{});
