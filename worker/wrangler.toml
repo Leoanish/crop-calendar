@@ -4,7 +4,18 @@ compatibility_date = "2026-11-01"
 
 [vars]
 ALLOWED_ORIGIN = "https://leoanish.github.io"
-LLM_BASE = "https://openrouter.ai/api/v1"
-LLM_MODEL = "meta-llama/llama-3.3-70b-instruct"
-LLM_MODELS = "meta-llama/llama-3.3-70b-instruct,qwen/qwen-2.5-72b-instruct,mistralai/mistral-small-3.1-24b-instruct"
-# secrets: wrangler secret put BRAVE_KEY ; wrangler secret put LLM_KEY
+# Groq-first set-up. /find lets GPT-OSS browse the web itself (Groq's built-in browser_search).
+GROQ_MODEL = "openai/gpt-oss-120b"        # use openai/gpt-oss-20b if you hit the free tier's per-minute token limit
+LLM_BASE = "https://api.groq.com/openai/v1"
+LLM_MODEL = "openai/gpt-oss-120b"
+LLM_MODELS = "openai/gpt-oss-120b,openai/gpt-oss-20b,llama-3.3-70b-versatile,llama-3.1-8b-instant"
+
+# Secrets (never put these in this file):
+#   npx wrangler secret put GROQ_KEY        <- required for Groq
+#   npx wrangler secret put BRAVE_KEY       <- optional, only for the older search + pick path
+
+# Optional cache so repeat searches cost no Groq tokens (recommended on the free tier):
+#   npx wrangler kv namespace create CACHE   then paste the id it prints below and uncomment
+# [[kv_namespaces]]
+# binding = "CACHE"
+# id = "paste-id-here"
