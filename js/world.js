@@ -158,14 +158,14 @@ function timingProblems(stages,facts){const out=[];if(stages.length<4)out.push("
   if(facts&&facts.dur&&last){const lo=Math.round(facts.dur.min*.85),hi=Math.round(facts.dur.max*1.15);if(last.dap<lo||last.dap>hi)out.push(`The sources say the crop takes ${facts.dur.min}–${facts.dur.max} days from planting to harvest, but the last stage is at day ${last.dap}.`)}
   if(facts)for(const f of facts.stages){const m=stages.find(s=>s.n.toLowerCase().includes(f.n.toLowerCase().split(/[ (]/)[0])||f.n.toLowerCase().includes(s.n.toLowerCase().split(/[ (]/)[0]));if(m&&(m.dap<f.a*.8-3||m.dap>f.b*1.2+3))out.push(`"${m.n}" is at day ${m.dap}, but a source puts ${f.n} at day ${f.a}${f.b!=f.a?"–"+f.b:""}.`)}
   return out.slice(0,8)}
-async function buildPlan(crop,variety,loc,step){const L=W[loc];if(!L)throw new Error(tr("Pick a place first."));
+async function buildPlan(crop,variety,loc,step,opt={}){const L=W[loc];if(!L)throw new Error(tr("Pick a place first."));
   const what=crop+(variety?` (${variety})`:"");let src={items:[],notes:[]};
   /* find sources and read timing at the same time (the timing step searches on its own), so the build is faster */
   const canBrowse=AI.mode=="worker"||AI.mode=="key";step&&step(tr("Searching guides and papers, and reading stage timing…"));
-  const [rs,tf]=await Promise.allSettled([researchSources(what,L.name,[],null),canBrowse?timingFacts(what,L.name,[]):Promise.resolve(null)]);
+  const [rs,tf]=await Promise.allSettled([researchSources(what,L.name,[],null),canBrowse&&!opt.quick?timingFacts(what,L.name,[]):Promise.resolve(null)]);
   if(rs.status=="fulfilled")src=rs.value;else src.notes.push(String(rs.reason&&rs.reason.message||rs.reason).slice(0,140));
   let facts=tf.status=="fulfilled"?tf.value:null;if(tf.status=="rejected")src.notes.push(tr("Timing lookup didn't finish")+": "+String(tf.reason&&tf.reason.message||tf.reason).slice(0,120));
-  const S2=src.items.slice(0,30);
+  const S2=src.items.slice(0,opt.quick?12:30);
   /* pages the timing step read that weren't in the list become sources too */
   if(facts){for(const f of [...facts.stages,...facts.jobs,facts.dur||{}])if(f.url&&!S2.some(x=>x.url==f.url)&&S2.length<40)S2.push({title:hostOf(f.url),org:"",url:f.url,kind:"guide",topic:"planting",why:tr("Read for stage timing")});}
   const sidx=u=>S2.findIndex(x=>x.url==u);
@@ -192,7 +192,7 @@ Rules: 5 to 9 stages in time order from emergence to maturity or harvest, each w
     const ev=num(j.every,3,60);if(ev){jb.every=ev;const u=num(j.until,0,700);jb.until=u!=null&&u>(Array.isArray(jb.dap)?jb.dap[0]:jb.dap)?u:(Array.isArray(jb.dap)?jb.dap[1]:jb.dap+ev*3);if(Array.isArray(jb.dap))jb.dap=jb.dap[0]}
     if(j.est||jb.src==sk)jb.by="ai";return jb}).filter(Boolean).slice(0,20);
   /* second check: a separate pass reads the finished calendar against the sources and flags anything doubtful */
-  try{step&&step(tr("Second check against the sources…"));
+  if(!opt.quick)try{step&&step(tr("Second check against the sources…"));
     const cal={stages:stages.map(x=>({n:x.n,dap:x.dap,end:x.end,d:x.d,s:x.src})),jobs:jobs.map(x=>({t:x.t,dap:x.dap,every:x.every,d:x.d}))};
     const rr=await gq([{role:"system",content:"You are a careful agronomy reviewer for students and faculty. Check a crop calendar against the listed sources and well-established agronomy for this exact place. Flag only real problems: a stage or job timing (days after planting) that is wrong or out of order, a rate or product that is wrong or unsupported, or advice that is unsafe or does not fit this place. Do not restyle wording. Reply with JSON only."},
       {role:"user",content:`Crop: ${what}\nPlace: ${L.name}${factText}\n\nSources:\n${S2.slice(0,20).map((x,i)=>`[${i}] ${x.title} — ${x.org}`).join("\n")}\n\nCalendar:\n${JSON.stringify(cal).slice(0,9000)}\n\nReturn {"issues":[{"item":"exact stage or job name","problem":"one sentence","dap":corrected days after planting or null}]}. Return {"issues":[]} if it is sound.`}],{json:true,max:1500});
@@ -206,7 +206,7 @@ Rules: 5 to 9 stages in time order from emergence to maturity or harvest, each w
     heat:{base:hb,cap:hc,floor:hb,unit:"heat units",note:`Stage days come from the sources and ${String(r.model||"the model").replace("openai/","")}. The calendar stretches or shrinks them by how warm this season runs compared with normal at ${L.name}, using heat units above ${hb}°F (Open-Meteo weather).`},
     plant:{from,to,default:def,label:String(p.label||`${from} to ${to}`).slice(0,80),src:sk,checks:(Array.isArray(p.checks)?p.checks:[]).filter(c=>c&&c.t).slice(0,5).map(c=>({t:String(c.t).slice(0,240),src:sref(c)}))},
     stages,jobs,src:{t:`Built by ${String(r.model||"an open-weight model").replace("openai/","")} on Groq from ${S2.length} sources for ${L.name}`,u:(S2[0]&&S2[0].url)||"https://console.groq.com/docs/browser-search"},srcs,
-    made:{model:r.model,at:Date.now(),nsrc:S2.length,notes:src.notes,facts:facts?{dur:facts.dur,n:facts.stages.length}:null}};
+    made:{model:r.model,at:Date.now(),quick:!!opt.quick,nsrc:S2.length,notes:src.notes,facts:facts?{dur:facts.dur,n:facts.stages.length}:null}};
   /* if this place barely warms above the base temperature during the season, time by plain days instead */
   {const P0=Math.round((Date.UTC(2025,+def.slice(0,2)-1,+def.slice(3))-Date.UTC(2025,0,1))/DAY),last=stages.at(-1).dap;let g=0;for(let d=P0;d<Math.min(729,P0+last);d++){const h=Math.min(L.norm.hi[d],hc),l=Math.max(L.norm.lo[d],hb);g+=Math.max(0,(h+l)/2-hb)}
     if(g<last*4){C.heat={...C.heat,unit:"days",note:`Too cool here for heat units above ${hb}°F to time this crop, so stages follow plain days after planting.`}}}
@@ -259,7 +259,7 @@ function wzPick(i){const z=WZ,p=z.hits&&z.hits[i];if(!p)return;z.place=p;z.lat=+
 async function wzPlan(){const z=WZ,L=W[z.loc];const have=Object.entries(R.crops).find(([k,C])=>C.place==z.loc&&C.crop&&C.crop.toLowerCase()==z.ct.trim().toLowerCase()&&(C.variety||"")==(z.vr||"").trim());
   if(have){z.crop=have[0];z.i=2;drawWiz();return}
   z.busy=tr("Starting…");z.err="";drawWiz();
-  try{const k=await buildPlan(z.ct.trim(),z.vr.trim(),z.loc,s=>{if(WZ===z){z.busy=s;drawWiz()}});if(WZ!==z)return;z.busy="";z.crop=k;z.plant="";z.i=2}
+  try{const k=await buildPlan(z.ct.trim(),z.vr.trim(),z.loc,s=>{if(WZ===z){z.busy=s;drawWiz()}},{quick:true});if(WZ!==z)return;z.busy="";z.crop=k;z.plant="";z.i=2}
   catch(e){if(WZ!==z)return;z.busy="";z.err=tr("Couldn't build the calendar")+": "+String(e.message||e).slice(0,200)}drawWiz()}
 {const w=$("wiz");
   w.addEventListener("click",e=>{if(!WZ)return;const t=e.target;
@@ -389,14 +389,30 @@ let SRCEST=0;document.addEventListener("click",e=>{if(e.target.closest("[data-sr
 TOOLDV.srcs=drawSources;
 /* rebuild a calendar from fresh sources, keeping its key so fields, notes and checks stay attached */
 let REB=null;
-async function rebuildPack(pk){const C=packs[pk];if(!C||!C.place||(REB&&REB.st=="load"))return;REB={pk,st:"load",step:tr("Starting…")};drawSources();
+async function rebuildPack(pk,bg){const C=packs[pk];if(!C||!C.place||(REB&&REB.st=="load"))return;REB={pk,st:"load",bg,step:tr("Starting…")};if(S.mode=="srcs")drawSources();const prev=JSON.parse(JSON.stringify(C));
   const before={n:(C.made&&C.made.nsrc)||0,st:Object.fromEntries(C.stages.map(s=>[s.n.toLowerCase(),s.dap]))};
   try{const nk=await buildPlan(C.crop||C.name.replace(/\s*\(.*\)/,""),C.variety||"",C.place,x=>{if(REB){REB.step=x;if(S.mode=="srcs")drawSources()}});
     const N=JSON.parse(JSON.stringify(packs[nk]).split(nk).join(pk));delete packs[nk];delete R.crops[nk];packs[pk]=N;
     RES=RES.filter(x=>x.crop!=nk);saveRes();mergePacks();save2();
     let moved=0;N.stages.forEach(s=>{const b=before.st[s.n.toLowerCase()];if(b!=null&&b!=s.dap)moved++});
-    REB={pk,st:"ok",msg:`${tr("Rebuilt from")} ${N.made.nsrc} ${tr("sources")} (${tr("was")} ${before.n}). ${N.stages.length} ${tr("stages")}, ${N.jobs.length} ${tr("jobs")}${moved?`; ${moved} ${tr("stage timings changed")}`:""}.`};render()}
-  catch(e){REB={pk,st:"err",msg:tr("Couldn't rebuild")+": "+String(e.message||e).slice(0,200)};if(S.mode=="srcs")drawSources()}}
+    REB={pk,st:"ok",msg:`${tr("Rebuilt from")} ${N.made.nsrc} ${tr("sources")} (${tr("was")} ${before.n}). ${N.stages.length} ${tr("stages")}, ${N.jobs.length} ${tr("jobs")}${moved?`; ${moved} ${tr("stage timings changed")}`:""}.`};
+    if(bg)REFINE={pk,prev,msg:`${tr("Calendar refined with")} ${N.made.nsrc} ${tr("sources for your location")}${N.made.nsrc>before.n?` (+${N.made.nsrc-before.n})`:""}${moved?` · ${moved} ${tr(moved==1?"stage timing changed":"stage timings changed")}`:` · ${tr("timings confirmed")}`}.`};render();return true}
+  catch(e){REB={pk,st:"err",bg,msg:tr("Couldn't rebuild")+": "+String(e.message||e).slice(0,200)};if(S.mode=="srcs")drawSources();return false}}
+/* quick first build, then a deeper pass in the background that reads more sources and stage timing and updates the calendar */
+let REFINE=null;const RFTRY={};
+function refineSoon(ms){clearTimeout(refineSoon.t);refineSoon.t=setTimeout(async()=>{if(REB&&REB.st=="load"){refineSoon(30000);return}
+  const pk=Object.keys(packs).find(k=>packs[k]&&packs[k].made&&packs[k].made.quick&&packs[k].place&&(RFTRY[k]||0)<3&&fields.some(f=>isOwn(f)&&f.crop==k));if(!pk)return;
+  RFTRY[pk]=(RFTRY[pk]||0)+1;const ok=await rebuildPack(pk,true);refineSoon(ok?20000:180000)},ms)}
+{const _dv3=drawView;drawView=function(){_dv3.apply(this,arguments);const vm=document.querySelector(".vmain");if(!vm||!M)return;let b=$("refbar");
+  const busy=REB&&REB.bg&&REB.st=="load"&&REB.pk==M.f.crop,done=REFINE&&REFINE.pk==M.f.crop;
+  if(!busy&&!done){if(b)b.remove();return}
+  const h=busy?`<span class="spin"></span><span>${tr("Reading more sources for your location in the background…")}</span>`:`${ico("records",15)}<span>${esc(REFINE.msg)}</span><button class="lnk" data-refundo>${tr("Undo")}</button><button class="lnk" data-refsrc>${tr("See sources")}</button><button class="x" data-refx aria-label="${tr("Close")}">×</button>`;
+  if(!b){vm.insertAdjacentHTML("afterbegin",`<div id="refbar" class="refbar"></div>`);b=$("refbar")}b.innerHTML=h}}
+document.addEventListener("click",e=>{if(e.target.closest("[data-refx]")){REFINE=null;drawView()}
+  else if(e.target.closest("[data-refsrc]")){REFINE=null;S.mode="srcs";render()}
+  else if(e.target.closest("[data-refundo]")&&REFINE){packs[REFINE.pk]=REFINE.prev;packs[REFINE.pk].made.quick=false;mergePacks();save2();REFINE=null;render()}});
+{const _wm=wizMake;wizMake=function(){_wm.apply(this,arguments);refineSoon(30000)}}
+setTimeout(()=>refineSoon(20000),0);
 document.addEventListener("click",e=>{if(e.target.closest("[data-srcreload]")){const pk=packKey();if(pk)rebuildPack(pk)}});
 document.addEventListener("click",e=>{if(!M)return;const r=e.target.closest("[data-srcrm]");const pk=packKey();
   if(r&&pk){const k=r.dataset.srcrm,C=packs[pk],gen="src_"+pk,fix=x=>{if(x.src==k){x.src=gen;x.by="ai"}};fix(C.plant);(C.plant.checks||[]).forEach(fix);C.stages.forEach(fix);C.jobs.forEach(fix);if(C.srcs)delete C.srcs[k];
@@ -456,3 +472,6 @@ Object.assign(DICT.es,{"Estimate":"Estimación","From a paper":"De un artículo"
 Object.assign(DICT.pt,{"Estimate":"Estimativa","From a paper":"De um artigo","From a guide":"De um guia","Second check":"Segunda conferência","Second check against the sources…":"Segunda conferência com as fontes…","Second check didn't finish":"A segunda conferência não terminou","Most likely":"Mais provável","Reached":"Alcançado"});
 Object.assign(DICT.es,{"Before planting":"Antes de la siembra","Planting day":"Día de siembra","Built":"Creado","from guides":"de guías","from papers":"de artículos","estimates":"estimaciones","second check fixes":"correcciones de la segunda revisión","Show estimates only":"Mostrar solo estimaciones","Show all":"Mostrar todo","Why it matters":"Por qué importa"});
 Object.assign(DICT.pt,{"Before planting":"Antes do plantio","Planting day":"Dia do plantio","Built":"Criado","from guides":"de guias","from papers":"de artigos","estimates":"estimativas","second check fixes":"correções da segunda conferência","Show estimates only":"Mostrar só estimativas","Show all":"Mostrar tudo","Why it matters":"Por que importa"});
+Object.assign(DICT.es,{"Calendar refined with":"Calendario mejorado con","sources for your location":"fuentes para su ubicación","timings confirmed":"fechas confirmadas","Reading more sources for your location in the background…":"Leyendo más fuentes para su ubicación en segundo plano…","Undo":"Deshacer","See sources":"Ver fuentes"});
+Object.assign(DICT.pt,{"Calendar refined with":"Calendário refinado com","sources for your location":"fontes para o seu local","timings confirmed":"datas confirmadas","Reading more sources for your location in the background…":"Lendo mais fontes para o seu local em segundo plano…","Undo":"Desfazer","See sources":"Ver fontes"});
+Object.assign(DICT.es,{"stage timing changed":"fecha de etapa cambió"});Object.assign(DICT.pt,{"stage timing changed":"data de estádio mudou"});
