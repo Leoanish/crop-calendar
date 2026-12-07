@@ -9,7 +9,7 @@ function drawRail(){let r=$("rail");if(!r){r=document.createElement("aside");r.i
   const m=S.mode||"month";document.body.classList.toggle("topen",!!TOPEN);
   r.innerHTML=`<button class="rtog" id="rtog" aria-expanded="${!!TOPEN}" title="${tr(TOPEN?"Collapse tools":"Expand tools")}" aria-label="${tr(TOPEN?"Collapse tools":"Expand tools")}">${ico(TOPEN?"chev":"menu",18)}<span>${tr("Tools")}</span></button>
 <nav class="rlist">${TOOLS.map(([k,l,i])=>`<button data-mode="${k}" class="rbtn${m==k?" on":""}" aria-current="${m==k}" title="${esc(tr(l))}">${ico(i,18)}<span>${esc(tr(l))}</span></button>`).join("")}</nav>`}
-function ensureToolViews(){const vm=document.querySelector(".vmain");if(!vm)return;for(const k of [...TOOLK,"journal","res"])if(!$("v_"+k)){const d=document.createElement("div");d.id="v_"+k;d.hidden=true;vm.appendChild(d)}}
+function ensureToolViews(){const vm=document.querySelector(".vmain");if(!vm)return;for(const k of [...TOOLK,"journal","res","srcs"])if(!$("v_"+k)){const d=document.createElement("div");d.id="v_"+k;d.hidden=true;vm.appendChild(d)}}
 const thead=(t,sub)=>`<div class="mhead"><h2>${esc(tr(t))}</h2></div>${sub?`<p class="note">${sub}</p>`:""}`;
 const LV=[["go","Go"],["cau","Caution"],["wait","Wait"]];
 

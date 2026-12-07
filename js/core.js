@@ -29,7 +29,7 @@ const pct=(v,p)=>v[Math.min(v.length-1,Math.max(0,Math.round(p*(v.length-1))))];
 function lastDay(f){const a=W[f.loc].yrs[f.plant.slice(0,4)].hi;let i=a.length-1;while(i>0&&a[i]==null)i--;return i}
 function model(){
   const f=F(),L=W[f.loc],Y=f.plant.slice(0,4),act=L.yrs[Y],C=R.crops[f.crop],P=fromIso(f.plant),LD=lastDay(f);
-  if(S.t==null)S.t=isOwn(f)?0:Math.max(0,Math.min(50,LD-P));
+  if(S.t==null)S.t=isOwn(f)?Math.max(0,Math.min(LD,fromIso(new Date().toISOString().slice(0,10)))-P):Math.max(0,Math.min(50,LD-P));
   const END=Math.min(729,((L.norm&&L.norm.hi.length)||365)-1),T=Math.max(P,Math.min(P+S.t,LD));
   const ens=L.good.filter(y=>String(y)!==Y).map(y=>L.yrs[String(y)]);
   const fill=new Set(act.fill||[]);
