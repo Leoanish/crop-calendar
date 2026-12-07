@@ -280,7 +280,17 @@ Object.assign(DICT.pt,{"Your places":"Seus locais","Place":"Local","Area (option
 /* example fields only show until the person sets up their own; say so clearly */
 {const _dv=drawView;drawView=function(){_dv.apply(this,arguments);const vm=document.querySelector(".vmain");if(!vm||!M)return;let b=$("demobar");
   const none=!fields.some(isOwn);document.body.classList.toggle("nofld",none);
-  if(none){if(!b){vm.insertAdjacentHTML("afterbegin",`<div id="demobar" class="demobar empty">${ico("fields",28)}<b>${tr("No fields yet")}</b><span>${tr("Set up a field to get its calendar: any crop, anywhere, from your planting date.")}</span><button class="btn pri" id="demowiz">${ico("plus",14)} ${tr("Set up my field")}</button></div>`)}}else if(b)b.remove()}}
+  const pc=$("plaincal");
+  if(none){if(!b){vm.insertAdjacentHTML("afterbegin",`<div id="demobar" class="demobar empty">${ico("fields",22)}<div><b>${tr("No fields yet")}</b><span>${tr("Set up a field to get its calendar: any crop, anywhere, from your planting date.")}</span></div><button class="btn pri" id="demowiz">${ico("plus",14)} ${tr("Set up my field")}</button></div><div id="plaincal"></div>`)}drawPlain()}
+  else{if(b)b.remove();if(pc)pc.remove()}}}
+/* with no fields, a plain month calendar */
+let PLM=0;
+function drawPlain(){const el=$("plaincal");if(!el)return;const n=new Date(),y=n.getFullYear(),m=n.getMonth()+PLM,first=new Date(y,m,1),nd=new Date(y,m+1,0).getDate(),lead=first.getDay(),today=PLM==0?n.getDate():-1;
+  const wd=[...Array(7)].map((_,i)=>new Date(2023,0,1+i).toLocaleDateString(LOC,{weekday:"short"}));
+  const cells=[];for(let i=0;i<lead;i++)cells.push(`<div class="pday x"></div>`);for(let d=1;d<=nd;d++){const isT=new Date(y,m,d).toDateString()==n.toDateString();cells.push(`<div class="pday${isT?" today":""}${new Date(y,m,d)<new Date(n.getFullYear(),n.getMonth(),n.getDate())?" past":""}"><span class="num">${d}</span></div>`)}while(cells.length%7)cells.push(`<div class="pday x"></div>`);
+  el.innerHTML=`<div class="mhead"><h2>${esc(first.toLocaleDateString(LOC,{month:"long"}))} <span>${first.getFullYear()}</span></h2><div class="navs"><button class="nb" data-plm="-1" aria-label="${tr("Previous month")}">‹</button><button class="nb" data-plm="0">${tr("Today")}</button><button class="nb" data-plm="1" aria-label="${tr("Next month")}">›</button></div></div>
+<div class="pgrid">${wd.map(w=>`<div class="pwd">${esc(w)}</div>`).join("")}${cells.join("")}</div>`}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-plm]");if(!b)return;const k=+b.dataset.plm;PLM=k?PLM+k:0;drawPlain()});
 document.addEventListener("click",e=>{if(e.target.closest("#demowiz"))wizOpen()});
 Object.assign(DICT.es,{"This is an example field. Set up your own: any crop, anywhere, starting from your planting date.":"Este es un campo de ejemplo. Configure el suyo: cualquier cultivo, en cualquier lugar, desde su fecha de siembra.","Set up my field":"Configurar mi campo"});
 Object.assign(DICT.pt,{"This is an example field. Set up your own: any crop, anywhere, starting from your planting date.":"Este é um talhão de exemplo. Configure o seu: qualquer cultura, em qualquer lugar, a partir da data de plantio.","Set up my field":"Configurar meu talhão"});
