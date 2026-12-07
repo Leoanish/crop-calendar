@@ -48,6 +48,10 @@ function model(){
   const byDD=C.model!="dap-heat",vf=(f.gddbl&&byDD&&(C.stages.filter(s=>s.dd!=null&&!s.end).at(-1)||{}).dd)?f.gddbl/C.stages.filter(s=>s.dd!=null&&!s.end).at(-1).dd:(MAT[f.mat||"mid"]||MAT.mid).f;const target=st=>byDD?st.dd*vf:nCum(Math.round(st.dap*vf));
   const pred=g=>{for(let d=P;d<=T;d++)if(accd[d]>=g)return{done:1,lo:d,med:d,hi:d};const v=ensCum.map(c=>{for(let d=T+1;d<=END;d++)if(c[d]>=g)return d;return END+1}).sort((a,b)=>a-b);return{done:0,lo:pct(v,.1),med:pct(v,.5),hi:pct(v,.9)}};
   const stages=C.stages.map(s=>{const o={...s,g:target(s),...pred(target(s))};if(s.end)o.endp=pred(byDD?s.end*vf:nCum(Math.round(s.end*vf)));return o});
+  /* day-based packs: weather may stretch or shrink a stage, but only within 70%–140% of its days after planting,
+     so a cold spell (no heat) or a hot one can never pile every stage onto the planting week */
+  if(!byDD){const lim=(o,dap)=>{const x=dap*vf,a=P+Math.round(x*.7),b=P+Math.max(Math.round(x*1.4),Math.round(x)+3);for(const k of ["lo","med","hi"])o[k]=Math.max(a,Math.min(b,o[k]));o.lo=Math.min(o.lo,o.med);o.hi=Math.max(o.hi,o.med);o.done=o.med<=T?1:0};
+    let prev=P;for(const s of stages){if(s.dap==null)continue;lim(s,s.dap);if(s.med<=prev){const k=prev+1-s.med;s.med+=k;s.lo+=k;s.hi+=k;s.done=s.med<=T?1:0}prev=s.med;if(s.endp&&s.end!=null){lim(s.endp,s.end);if(s.endp.med<=s.med){s.endp.med=s.med+1;s.endp.hi=Math.max(s.endp.hi,s.endp.med)}}}}
   {const ob=obs[f.id]||{};let off=0;const sh=(o,k)=>({...o,med:o.med+k,lo:o.lo+k,hi:o.hi+k});for(const s of stages){const o=ob[s.n];if(o){const d=fromIso(o);if(d<=T&&d>=P){off=d-s.med;s.pmed=s.med;s.med=s.lo=s.hi=d;s.done=1;s.obs=1;if(s.endp)s.endp=sh(s.endp,off);continue}}if(off&&!s.done){Object.assign(s,sh(s,off));if(s.med<=T){s.med=T+1;s.lo=Math.min(s.lo,s.med);s.hi=Math.max(s.hi,s.med)}s.shift=off;if(s.endp)s.endp=sh(s.endp,off)}}}
   const stg=n=>stages.find(s=>s.n==n);
   const occ=[];const push=(j,d,lo,hi,ex)=>occ.push({j,d,lo,hi,...ex});
