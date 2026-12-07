@@ -32,7 +32,8 @@ Search needs a small backend so API keys stay private. Two options:
 
 1. **Hosted worker with Groq (recommended):** deploy `worker/` to Cloudflare Workers (free tier) with a Groq key. GPT-OSS on Groq browses the web itself, picks Extension and agency pages, and the worker checks every link. See [worker/README.md](worker/README.md). Then either paste the worker URL in Learn → Resources → Search engine, or put it in `index.html`:
    `<meta name="cc-worker" content="https://crop-calendar-worker.<you>.workers.dev">`
-2. **Local:** run Ollama and SearXNG on your own computer, then choose "Local (Ollama)" in the same panel.
+2. **Own Groq key:** paste a free Groq key in the same panel. It stays in your browser and goes only to Groq (same as the Cotton × ENSO Explorer's chat). Links aren't checked in this mode.
+3. **Local:** run Ollama and SearXNG on your own computer, then choose "Local (Ollama)" in the same panel.
 
 ## Data sources
 

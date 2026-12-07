@@ -3,19 +3,27 @@ main = "index.js"
 compatibility_date = "2026-11-01"
 
 [vars]
-ALLOWED_ORIGIN = "https://leoanish.github.io"
-# Groq-first set-up. /find lets GPT-OSS browse the web itself (Groq's built-in browser_search).
-GROQ_MODEL = "openai/gpt-oss-120b"        # use openai/gpt-oss-20b if you hit the free tier's per-minute token limit
-LLM_BASE = "https://api.groq.com/openai/v1"
-LLM_MODEL = "openai/gpt-oss-120b"
-LLM_MODELS = "openai/gpt-oss-120b,openai/gpt-oss-20b,llama-3.3-70b-versatile,llama-3.1-8b-instant"
+# Only these web pages may use the worker (comma-separated, no trailing slash).
+ALLOWED_ORIGINS = "https://leoanish.github.io"
+# Groq models tried in order; the next one is used when the first is rate-limited or down.
+# Only gpt-oss models can browse the web, so /find skips any others.
+MODELS = "openai/gpt-oss-120b,openai/gpt-oss-20b"
+# Set to "1" to also allow http://localhost while testing.
+ALLOW_LOCALHOST = "0"
 
-# Secrets (never put these in this file):
-#   npx wrangler secret put GROQ_KEY        <- required for Groq
-#   npx wrangler secret put BRAVE_KEY       <- optional, only for the older search + pick path
+# Optional per-visitor limit (20 requests / minute / IP). Uncomment to enable.
+# [[ratelimits]]
+# name = "LIMITER"
+# namespace_id = "1002"
+#   [ratelimits.simple]
+#   limit = 20
+#   period = 60
 
 # Optional cache so repeat searches cost no Groq tokens (recommended on the free tier):
-#   npx wrangler kv namespace create CACHE   then paste the id it prints below and uncomment
+#   npx wrangler kv namespace create CACHE   then paste the id it prints below and uncomment.
 # [[kv_namespaces]]
 # binding = "CACHE"
 # id = "paste-id-here"
+
+# The Groq key is NOT stored here. Add it as a secret:
+#   npx wrangler secret put GROQ_API_KEY

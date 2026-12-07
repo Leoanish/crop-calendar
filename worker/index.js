@@ -5,25 +5,27 @@
      /check  {urls:[...]}   -> {status:{url:code}}               (is each link alive?)
      /find   {crop,state,county,topics} -> {items:[...], model}  (Groq: GPT-OSS with built-in browser search finds,
                                                                   reads and picks resources in one call; links are then checked)
-   Secrets / vars (wrangler secret put NAME, or the dashboard):
-     ALLOWED_ORIGIN   e.g. https://leoanish.github.io   (required; requests from other sites are refused)
-     BRAVE_KEY        Brave Search API key               (or set SEARXNG_URL instead)
-     SEARXNG_URL      e.g. https://searx.example.org     (optional; used when BRAVE_KEY is empty)
-     LLM_BASE         e.g. https://openrouter.ai/api/v1  or https://api.groq.com/openai/v1
-     LLM_KEY          key for LLM_BASE
-     LLM_MODEL        default model, e.g. meta-llama/llama-3.3-70b-instruct  (Groq: llama-3.3-70b-versatile)
-     LLM_MODELS       optional comma list of models the page may pick from
-     GROQ_KEY         Groq key. With it, /find uses Groq browser search (no Brave key needed).
-     GROQ_MODEL       browsing model, default openai/gpt-oss-120b (or openai/gpt-oss-20b on tight free-tier limits)
-     CACHE            optional KV namespace binding; /find answers are kept 7 days so repeat searches cost nothing */
+   Same conventions as the Cotton x ENSO Explorer chat proxy:
+     GROQ_API_KEY     (secret, required for Groq)  npx wrangler secret put GROQ_API_KEY   (GROQ_KEY also accepted)
+     ALLOWED_ORIGINS  comma list of sites that may call it, default https://leoanish.github.io
+     ALLOW_LOCALHOST  "1" also allows http://localhost while testing
+     MODELS           Groq models tried in order; the next is used when one is rate-limited or down
+                      default openai/gpt-oss-120b,openai/gpt-oss-20b (only gpt-oss can browse)
+     LIMITER          optional rate-limit binding (20 requests / minute / visitor), see wrangler.toml
+     CACHE            optional KV namespace; /find answers are kept 7 days so repeat searches cost nothing
+     BRAVE_KEY / SEARXNG_URL / LLM_BASE / LLM_KEY   optional, only for the older search + pick path without Groq
+   GET / or /health -> {ok, service, models, keyConfigured, find, search} */
 const J = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", ...h } });
 const cors = (env, origin) => ({
   "access-control-allow-origin": origin && allowed(env, origin) ? origin : "null",
-  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-methods": "POST, GET, OPTIONS",
   "access-control-allow-headers": "content-type",
+  "access-control-expose-headers": "retry-after, x-model",
   "access-control-max-age": "86400", vary: "Origin",
 });
-const allowed = (env, o) => (env.ALLOWED_ORIGIN || "").split(",").map(s => s.trim()).filter(Boolean).some(a => a === o || (a.endsWith("*") && o.startsWith(a.slice(0, -1))));
+const groqKey = env => env.GROQ_API_KEY || env.GROQ_KEY || "";
+const MODELS = env => (env.MODELS || env.GROQ_MODEL || "openai/gpt-oss-120b,openai/gpt-oss-20b").split(",").map(s => s.trim()).filter(Boolean);
+const allowed = (env, o) => (env.ALLOW_LOCALHOST === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) || (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "https://leoanish.github.io").split(",").map(s => s.trim()).filter(Boolean).some(a => a === o || (a.endsWith("*") && o.startsWith(a.slice(0, -1))));
 const okUrl = u => { try { const x = new URL(u); return (x.protocol === "https:" || x.protocol === "http:") && !/^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(x.hostname) && !x.hostname.endsWith(".internal"); } catch { return false; } };
 
 async function search(env, q) {
@@ -41,7 +43,7 @@ async function search(env, q) {
     const d = await r.json();
     return (d.results || []).slice(0, 10).map(x => ({ title: x.title, url: x.url, snippet: x.content || "" }));
   }
-  throw new Error("no search provider configured (set BRAVE_KEY or SEARXNG_URL, or use /find with GROQ_KEY)");
+  throw new Error("no search provider configured (set BRAVE_KEY or SEARXNG_URL, or use /find with GROQ_API_KEY)");
 }
 
 async function check(urls) {
@@ -56,10 +58,15 @@ async function check(urls) {
 }
 
 async function chat(env, body) {
+  if (!env.LLM_BASE && groqKey(env)) {
+    const messages = (Array.isArray(body.messages) ? body.messages : []).slice(-8).map(m => ({ role: m.role === "system" ? "system" : m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, 24000) }));
+    const d = await groq(env, { messages, temperature: 0.2, max_completion_tokens: Math.min(+body.max_tokens || 1500, 1500), ...(body.json ? { response_format: { type: "json_object" } } : {}) }, body.model);
+    return { text: (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || "", model: d.model || d._model };
+  }
   const models = (env.LLM_MODELS || env.LLM_MODEL || "").split(",").map(s => s.trim()).filter(Boolean);
   const model = models.includes(body.model) ? body.model : (env.LLM_MODEL || "openai/gpt-oss-120b");
   const messages = (Array.isArray(body.messages) ? body.messages : []).slice(-8).map(m => ({ role: m.role === "system" ? "system" : m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, 24000) }));
-  const base = env.LLM_BASE || "https://api.groq.com/openai/v1", key = env.LLM_KEY || env.GROQ_KEY;
+  const base = env.LLM_BASE || "https://api.groq.com/openai/v1", key = env.LLM_KEY || groqKey(env);
   const r = await fetch(base.replace(/\/$/, "") + "/chat/completions", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer " + key },
@@ -79,29 +86,36 @@ function pickJson(t) {
   if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch {} }
   return null;
 }
-async function groq(env, body) {
-  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + env.GROQ_KEY }, body: JSON.stringify(body),
-  });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) {
+async function groq(env, body, prefer) {
+  // tries MODELS in order (prefer first, if it is one of them); 429 and 5xx move on to the next model
+  let models = MODELS(env); if (prefer && models.includes(prefer)) models = [prefer, ...models.filter(m => m !== prefer)];
+  if (body.tools) models = models.filter(m => m.startsWith("openai/gpt-oss")); // only gpt-oss has browser_search
+  if (!models.length) models = ["openai/gpt-oss-120b"];
+  let last = "";
+  for (const model of models) {
+    const payload = { ...body, model }; if (model.startsWith("openai/gpt-oss")) payload.reasoning_effort = "low";
+    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + groqKey(env) }, body: JSON.stringify(payload),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { d._model = model; return d; }
     const msg = (d.error && d.error.message) || "";
-    if (r.status === 429) throw new Error("Groq rate limit reached. Try again in a minute" + (r.headers.get("retry-after") ? " (" + r.headers.get("retry-after") + " s)" : "") + ".");
-    if (r.status === 413 || /tokens per minute|TPM/i.test(msg)) throw new Error("Groq's token limit for this key was hit. Pick fewer topics, use openai/gpt-oss-20b, or move to Groq's Developer plan.");
+    if (r.status === 401) throw new Error("Groq rejected the key. Run: npx wrangler secret put GROQ_API_KEY");
+    if (r.status === 429 || r.status === 413 || r.status >= 500 || /tokens per minute|TPM/i.test(msg)) { last = msg || ("Groq " + r.status); continue; }
     throw new Error("Groq " + r.status + " " + msg.slice(0, 200));
   }
-  return d;
+  throw new Error("Groq is busy for every model right now (" + last.slice(0, 120) + "). Wait a minute, pick fewer topics, or move to Groq's Developer plan.");
 }
+
 async function find(env, b) {
   const crop = String(b.crop || "").slice(0, 60), state = String(b.state || "").slice(0, 40), county = String(b.county || "").slice(0, 40);
   const topics = (Array.isArray(b.topics) ? b.topics : []).filter(t => TOPICS.includes(t)).slice(0, 9);
   if (!crop || !state) throw new Error("crop and state are needed");
   const key = ["find", crop, state, county, topics.join(",")].join("|").toLowerCase();
   if (env.CACHE) { const hit = await env.CACHE.get(key, "json"); if (hit) return { ...hit, cached: true }; }
-  const model = env.GROQ_MODEL || "openai/gpt-oss-120b";
   const place = (county ? county + " County, " : "") + state + ", USA";
   const d = await groq(env, {
-    model, temperature: 0.2, reasoning_effort: "low", max_completion_tokens: 3500,
+    temperature: 0.2, max_completion_tokens: 3500,
     tools: [{ type: "browser_search" }], tool_choice: "required",
     messages: [
       { role: "system", content: "You research free, public agricultural resources for farmers and agriculture students. Use browser search to find real pages, open them to confirm what they are, and only list pages you actually saw. Prefer land-grant university Extension (the state's own first, then county offices and neighbouring states), USDA (NRCS, ARS, NASS, FSA, RMA), state departments of agriculture and commodity boards. Skip shops, ads, news, forums and social media. Reply with JSON only, no other text." },
@@ -115,7 +129,7 @@ Return {"items":[{"title":"","org":"","url":"https://...","kind":"${KINDS.join("
     .map(x => ({ title: String(x.title || "").slice(0, 160), org: String(x.org || "").slice(0, 90), url: String(x.url), kind: KINDS.includes(x.kind) ? x.kind : "guide", topic: TOPICS.includes(x.topic) ? x.topic : "programs", why: String(x.why || "").slice(0, 260) }));
   const st = await check(items.map(x => x.url));
   items = items.map(x => ({ ...x, code: st[x.url] })).filter(x => x.code !== 404 && x.code !== 410);
-  const res = { items, model: d.model || model, usage: d.usage || null };
+  const res = { items, model: d._model || d.model, usage: d.usage || null };
   if (env.CACHE && items.length) await env.CACHE.put(key, JSON.stringify(res), { expirationTtl: 7 * 86400 });
   return res;
 }
@@ -125,8 +139,12 @@ export default {
     const origin = req.headers.get("origin") || "";
     const h = cors(env, origin);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
-    if (req.method !== "POST") return J({ ok: true, name: "crop-calendar-worker", find: !!env.GROQ_KEY, search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
+    if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
     if (!allowed(env, origin)) return J({ error: "origin not allowed" }, 403, h);
+    if (env.LIMITER) {
+      const { success } = await env.LIMITER.limit({ key: req.headers.get("CF-Connecting-IP") || "anon" });
+      if (!success) return J({ error: "Too many requests from this address. Wait a minute." }, 429, { ...h, "retry-after": "30" });
+    }
     const path = new URL(req.url).pathname;
     let body = {};
     try { body = await req.json(); } catch {}
@@ -134,7 +152,7 @@ export default {
       if (path === "/search") return J({ results: await search(env, body.q) }, 200, h);
       if (path === "/check") return J({ status: await check(Array.isArray(body.urls) ? body.urls.map(String) : []) }, 200, h);
       if (path === "/chat") return J(await chat(env, body), 200, h);
-      if (path === "/find") { if (!env.GROQ_KEY) return J({ error: "find needs GROQ_KEY" }, 404, h); return J(await find(env, body), 200, h); }
+      if (path === "/find") { if (!groqKey(env)) return J({ error: "find needs GROQ_API_KEY" }, 404, h); return J(await find(env, body), 200, h); }
       return J({ error: "not found" }, 404, h);
     } catch (e) { return J({ error: String(e.message || e) }, 502, h); }
   },
