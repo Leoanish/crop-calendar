@@ -1269,6 +1269,10 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
 #cal .day.today .num{font-style:italic;font-weight:650;color:#fff;padding:2px 7px}
 #cal .day.past .num{color:color-mix(in srgb,var(--ink) 50%,transparent)}
 @media(max-width:640px){#cal .num{font-size:15px}}
+.srcreb{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0 16px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--leaf) 7%,var(--solid));border:1px solid color-mix(in srgb,var(--leaf) 20%,transparent)}
+.srcreb .note{flex:1 1 260px}.srcreb p{flex-basis:100%;margin:0}
+.srcreb .spin{width:14px;height:14px;border-radius:50%;border:2px solid color-mix(in srgb,var(--leaf) 30%,transparent);border-top-color:var(--leaf);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
