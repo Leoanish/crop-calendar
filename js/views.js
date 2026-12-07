@@ -36,7 +36,7 @@ function drawSide(){drawPanel()}
 function drawDrawer(){}
 function ribbonHtml(){const {P,T,stages}=M;const ns=stages.filter(s=>!s.endp),last=ns.at(-1),E=Math.max(last.med+7,T+1,Math.min(M.LD,M.now)+1),span=E-P,pc=d=>Math.max(0,Math.min(100,(d-P)/span*100));
   const segs=[{n:"Planted",a:P,c:PLANT},...ns.map(s=>({n:s.n,a:s.med,c:stC(stages.indexOf(s))}))];
-  const bars=segs.map((g,i)=>{const b=i<segs.length-1?segs[i+1].a:E,w=pc(b)-pc(g.a);return`<button class="rseg${T>=g.a&&T<b?" now":""}${g.a>T?" fut":""}" data-goto="${g.a}" style="--stc:${g.c};--rtx:${String(g.c).startsWith("#")?txtOn(g.c):"#fff"};left:${pc(g.a)}%;width:${w}%" title="${esc(g.n)} · ${fmt(g.a)}"><span>${esc(g.n)}</span></button>`}).join("");
+  const bars=segs.map((g,i)=>{const b=i<segs.length-1?segs[i+1].a:E,w=pc(b)-pc(g.a);const nw=T>=g.a&&T<b;return`<button class="rseg${nw?" now":""}${g.a>T?" fut":""}" data-goto="${g.a}" style="--stc:${g.c};${nw?`--fp:${Math.round((T-g.a+1)/Math.max(1,b-g.a)*100)}%;`:""}--rtx:${String(g.c).startsWith("#")?txtOn(g.c):"#fff"};left:${pc(g.a)}%;width:${w}%" title="${esc(g.n)} · ${fmt(g.a)}"><span>${esc(g.n)}</span></button>`}).join("");
   const win=stages.filter(s=>s.endp).map(s=>`<div class="rwin" style="--stc:${stC(stages.indexOf(s))};left:${pc(s.med)}%;width:${pc(s.endp.med)-pc(s.med)}%" title="${esc(s.n)}"></div>`).join("");
   return`<div class="rhead">${stageArt(ns.filter(s=>s.med<=T).at(-1)||null,34)}<b>Season</b><span>Day ${T-P} of about ${last.med-P}</span><span class="note">${fmt(P)} – ${fmt(last.med)}</span></div><div class="rtrack" data-p="${P}" data-span="${span}" title="Drag to move through the season">${bars}${win}<div class="rneedle" style="left:${pc(T)}%" role="slider" tabindex="0" aria-label="Calendar date" aria-valuemin="0" aria-valuemax="${span}" aria-valuenow="${T-P}" aria-valuetext="${fmtw(T)}"><i></i><span class="rtip"></span></div></div>`}
 function drawView(){const m=S.mode||"month";
@@ -292,10 +292,11 @@ function chart(id,o){
   hit.onkeydown=e=>{if(e.key=="ArrowRight"||e.key=="ArrowLeft"){e.preventDefault();show(Math.max(o.days[0],Math.min(o.days.at(-1),(cur??o.T)+(e.key=="ArrowRight"?1:-1))))}};
   hit.onblur=()=>{tip.hidden=true;xh.setAttribute("opacity","0")};
 }
-const PLANT="#b07d56",VIR=["#440154","#482475","#414487","#355f8d","#2a788e","#21918c","#22a884","#44bf70","#7ad151","#bddf26","#fde725"];
+const PLANT="#b07d56";
 /* stage colours: viridis, bright end (0.3 to 1), spread over however many stages the crop has */
-function virAt(t){t=Math.max(0,Math.min(1,t));const x=t*(VIR.length-1),i=Math.floor(x),f=x-i,a=VIR[i],b=VIR[Math.min(VIR.length-1,i+1)],h=(c,o)=>parseInt(c.slice(o,o+2),16),m=o=>Math.round(h(a,o)+(h(b,o)-h(a,o))*f).toString(16).padStart(2,"0");return"#"+m(1)+m(3)+m(5)}
-function stC(k){const n=(M&&M.stages?M.stages.length:7)||7;return virAt(.35+.65*Math.min(1,k/Math.max(1,n-1)))}
+/* stage colours: distinct hues in an order where neighbours never look alike (no gradient) */
+const STC=["#2F6FD6","#E3A21A","#1E9E6A","#D4483B","#7A52C7","#1AA3C4","#EE7D22","#8BB52E","#C2408C","#5A6B7D"];
+function stC(k){return STC[((k%STC.length)+STC.length)%STC.length]}
 const txtOn=c=>{const h=o=>parseInt(c.slice(o,o+2),16)/255,l=.2126*h(1)+.7152*h(3)+.0722*h(5);return l<.42?"#fff":"#14210f"};
 const monIdx=d=>{const x=md(d);return(x.getUTCFullYear()-+yr())*12+x.getUTCMonth()};
 function drawStrip(){
