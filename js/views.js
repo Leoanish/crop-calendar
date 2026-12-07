@@ -25,7 +25,7 @@ function fieldOpts(){const op=f=>`<option value="${esc(f.id)}">${esc(f.name)}</o
 function render(){
   model();save();
   const {f,P,T,LD,Y,span}=M;
-  $("tday").max=Math.max(0,Math.min(LD-P,span));if(S.t>+$("tday").max)S.t=+$("tday").max;$("tday").value=S.t;
+  const tdo=fromIso(new Date().toISOString().slice(0,10))-P;$("tday").max=Math.max(0,Math.min(LD-P,Math.max(span,tdo)));if(S.t>+$("tday").max){S.t=+$("tday").max;model()}$("tday").value=S.t;
   $("todaylbl").innerHTML=`${fmtw(T)}<small>Day ${T-P}</small>`;
   if(S.view==null)S.view=monIdx(T);
   drawView();
@@ -34,7 +34,7 @@ function dayItems(d){return{jobs:M.occ.filter(o=>o.d==d),mine:M.mine.filter(t=>t
 function drawCal(){if((S.mode||"month")=="week")drawWeek();else if((S.mode||"month")=="month")drawMonth();drawPanel();drawPop(false)}
 function drawSide(){drawPanel()}
 function drawDrawer(){}
-function ribbonHtml(){const {P,T,stages}=M;const ns=stages.filter(s=>!s.endp),last=ns.at(-1),E=Math.max(last.med+7,T+1),span=E-P,pc=d=>Math.max(0,Math.min(100,(d-P)/span*100));
+function ribbonHtml(){const {P,T,stages}=M;const ns=stages.filter(s=>!s.endp),last=ns.at(-1),E=Math.max(last.med+7,T+1,Math.min(M.LD,fromIso(new Date().toISOString().slice(0,10)))+1),span=E-P,pc=d=>Math.max(0,Math.min(100,(d-P)/span*100));
   const segs=[{n:"Planted",a:P,c:PLANT},...ns.map(s=>({n:s.n,a:s.med,c:stC(stages.indexOf(s))}))];
   const bars=segs.map((g,i)=>{const b=i<segs.length-1?segs[i+1].a:E,w=pc(b)-pc(g.a);return`<button class="rseg${T>=g.a&&T<b?" now":""}${g.a>T?" fut":""}" data-goto="${g.a}" style="--stc:${g.c};--rtx:${String(g.c).startsWith("#")?txtOn(g.c):"#fff"};left:${pc(g.a)}%;width:${w}%" title="${esc(g.n)} · ${fmt(g.a)}"><span>${esc(g.n)}</span></button>`}).join("");
   const win=stages.filter(s=>s.endp).map(s=>`<div class="rwin" style="--stc:${stC(stages.indexOf(s))};left:${pc(s.med)}%;width:${pc(s.endp.med)-pc(s.med)}%" title="${esc(s.n)}"></div>`).join("");
