@@ -26,6 +26,10 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000.
 
+## Any crop, anywhere
+
+Set up a field anywhere in the world: search a town or region, or type latitude and longitude. Weather comes from [Open-Meteo](https://open-meteo.com) (10 years of daily records plus a 16-day forecast, no key). Type any crop: an open-weight model on Groq reads research papers (OpenAlex) and extension or ministry guides (Groq browser search), then builds the stages, jobs and planting window for that place. Every item links to the source it came from, or is marked as the model's estimate.
+
 ## Live resource search
 
 Search needs a small backend so API keys stay private. Two options:

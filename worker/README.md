@@ -2,7 +2,8 @@
 
 A Cloudflare Worker that the Crop Calendar calls for live resource search. It keeps your keys off the public page. Only pages from `ALLOWED_ORIGIN` may call it.
 
-- `POST /find {crop,state,county,topics}`: **Groq path (recommended).** GPT-OSS on Groq browses the web itself with Groq's built-in `browser_search` tool, opens the pages, and returns Extension and agency resources. The worker then checks every link and drops dead ones. No search key needed.
+- `POST /groq {messages, browse, json}`: **what the calendar uses.** The page sends the prompt; the worker adds your key, picks the model (falling back from `gpt-oss-120b` to `gpt-oss-20b` on rate limits) and returns the answer. `browse:true` turns on Groq's built-in browser search. The calendar uses it to build a crop calendar for any crop at any place, and to find extension guides. Research papers come from OpenAlex directly, no key needed.
+- `POST /find {crop,state,county,topics}`: older one-shot resource search, kept for compatibility. **Groq path (recommended).** GPT-OSS on Groq browses the web itself with Groq's built-in `browser_search` tool, opens the pages, and returns Extension and agency resources. The worker then checks every link and drops dead ones. No search key needed.
 - `POST /search {q}` + `POST /chat {messages}`: older path. Brave Search or SearXNG finds pages, and a model picks from them. Used only when `GROQ_API_KEY` is not set.
 - `POST /check {urls}`: checks that each link still works.
 - `GET /`: status, e.g. `{"ok":true,"find":true}`.
@@ -18,6 +19,10 @@ A Cloudflare Worker that the Crop Calendar calls for live resource search. It ke
 Browsing pulls page text into the prompt, so one `/find` can use several thousand tokens. On the free tier that means roughly one search per minute. The KV cache below makes repeat searches (same crop, state, county, topics) free for 7 days. Groq's paid Developer plan raises the per-minute limit a lot if a class starts using it at once.
 
 Groq's older `compound` systems were retired in September 2026, so this uses GPT-OSS with `browser_search` instead.
+
+## After pulling new code
+
+Run `npx wrangler deploy` in this folder again so the worker has the newest endpoints. Your `GROQ_API_KEY` secret stays as it is.
 
 ## Deploy (about 10 minutes)
 

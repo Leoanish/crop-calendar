@@ -14,6 +14,7 @@
      LIMITER          optional rate-limit binding (20 requests / minute / visitor), see wrangler.toml
      CACHE            optional KV namespace; /find answers are kept 7 days so repeat searches cost nothing
      BRAVE_KEY / SEARXNG_URL / LLM_BASE / LLM_KEY   optional, only for the older search + pick path without Groq
+   POST /groq {messages, browse?, json?, max_tokens?} -> {text, model}   (used by the calendar: building crop calendars and finding sources)
    GET / or /health -> {ok, service, models, keyConfigured, find, search} */
 const J = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", ...h } });
 const cors = (env, origin) => ({
@@ -107,6 +108,20 @@ async function groq(env, body, prefer) {
   throw new Error("Groq is busy for every model right now (" + last.slice(0, 120) + "). Wait a minute, pick fewer topics, or move to Groq's Developer plan.");
 }
 
+// /groq: the page sends the conversation; the worker adds the key, picks the model (with fallback) and returns the text.
+// browse:true turns on Groq's built-in browser_search (gpt-oss only); json:true asks for a JSON object.
+async function groqProxy(env, b) {
+  const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-6).map(m => ({ role: ["system", "user", "assistant"].includes(m.role) ? m.role : "user", content: String(m.content || "").slice(0, 30000) }));
+  if (!msgs.length) throw new Error("no messages");
+  const body = { messages: msgs, temperature: 0.2, max_completion_tokens: Math.max(200, Math.min(+b.max_tokens || 2500, 5000)) };
+  if (b.browse) { body.tools = [{ type: "browser_search" }]; body.tool_choice = "required"; }
+  else if (b.json) body.response_format = { type: "json_object" };
+  let d;
+  try { d = await groq(env, body, b.model); }
+  catch (e) { if (body.response_format && /json/i.test(String(e.message))) { delete body.response_format; d = await groq(env, body, b.model); } else throw e; }
+  const m = d.choices && d.choices[0] && d.choices[0].message;
+  return { text: String((m && m.content) || "").replace(/【[^】]*】/g, ""), model: d._model || d.model, usage: d.usage || null };
+}
 async function find(env, b) {
   const crop = String(b.crop || "").slice(0, 60), state = String(b.state || "").slice(0, 40), county = String(b.county || "").slice(0, 40);
   const topics = (Array.isArray(b.topics) ? b.topics : []).filter(t => TOPICS.includes(t)).slice(0, 9);
@@ -152,6 +167,7 @@ export default {
       if (path === "/search") return J({ results: await search(env, body.q) }, 200, h);
       if (path === "/check") return J({ status: await check(Array.isArray(body.urls) ? body.urls.map(String) : []) }, 200, h);
       if (path === "/chat") return J(await chat(env, body), 200, h);
+      if (path === "/groq") { if (!groqKey(env)) return J({ error: "worker needs GROQ_API_KEY" }, 500, h); return J(await groqProxy(env, body), 200, h); }
       if (path === "/find") { if (!groqKey(env)) return J({ error: "find needs GROQ_API_KEY" }, 404, h); return J(await find(env, body), 200, h); }
       return J({ error: "not found" }, 404, h);
     } catch (e) { return J({ error: String(e.message || e) }, 502, h); }

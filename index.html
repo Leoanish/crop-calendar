@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Crop Calendar</title><link rel="artifact-thumbnail" href="thumb.png">
-<meta name="cc-worker" content="">
+<meta name="cc-worker" content="https://crop-calendar-worker.leoanish.workers.dev">
 <meta name="description" content="Crop Calendar: stage-by-stage crop timelines, jobs, weather and resources for Georgia and Nebraska growers and students.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["notifications"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1200,6 +1200,40 @@ body.ribdrag,body.ribdrag *{cursor:grabbing!important;user-select:none}
 .aiset>summary .note{margin-left:auto}
 .aiset .rform{margin:0;border:0;box-shadow:none;border-top:1px solid var(--line);border-radius:0 0 var(--r2) var(--r2)}
 .aimode{max-width:420px}.rstep{margin:0 0 8px}
+
+/* ===== v24: wall-calendar day numbers, bright viridis stages, any-place wizard, grouped resources ===== */
+#cal .day .dh{align-items:flex-start}
+#cal .num{font-size:clamp(20px,2.3vw,30px);font-weight:300;line-height:1;min-width:0;padding:2px 4px 2px 2px;letter-spacing:-.02em;color:var(--ink);background:none;border-radius:8px}
+#cal .day.past .num{color:color-mix(in srgb,var(--ink) 55%,transparent);font-weight:300}
+#cal .day.today .num{background:var(--leaf);color:#fff;font-weight:500;padding:3px 7px}
+#cal .day.x{background:transparent;border-color:transparent}
+#cal .day.ph{background:color-mix(in srgb,var(--stc) 16%,var(--solid));border-color:color-mix(in srgb,var(--stc) 45%,var(--line))}
+#cal .day.ph::before{height:5px;opacity:1;left:0;right:0;border-radius:0}
+body.cc-dark #cal .day.ph{background:color-mix(in srgb,var(--stc) 18%,var(--solid))}
+.rseg{background:var(--stc);border-color:var(--stc);color:var(--rtx,#14210f)}.rseg span{color:var(--rtx,#14210f)}
+.rseg.now{background:var(--stc);box-shadow:0 0 0 2px var(--solid),0 0 0 3.5px var(--stc)}.rseg.now span{color:var(--rtx,#14210f)}
+.rseg.fut{background:repeating-linear-gradient(90deg,var(--stc) 0 8px,color-mix(in srgb,var(--stc) 70%,var(--solid)) 8px 12px)}
+#cal .day.ph{background:color-mix(in oklch,var(--stc) 20%,var(--solid))}
+@media(max-width:640px){#cal .num{font-size:17px;font-weight:400}}
+.wzhow{display:flex;gap:4px;margin-bottom:12px;flex-wrap:wrap}.wzhow button{white-space:nowrap}
+.wzq{display:flex;gap:8px;align-items:flex-end}.wzq label{flex:1}
+.wzhits{display:grid;gap:6px;margin:10px 0}
+.wzhit{all:unset;box-sizing:border-box;display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer;background:var(--solid)}
+.wzhit small{grid-column:2;color:var(--mute);font-size:12px}.wzhit:hover,.wzhit.on{border-color:var(--leaf);background:color-mix(in srgb,var(--leaf) 8%,var(--solid))}
+.wzll{margin:10px 0;border:1px dashed var(--line);border-radius:12px;padding:8px 12px}.wzll summary{cursor:pointer;font-weight:600;font-size:13.5px}.wzll2{display:flex;gap:12px;align-items:center;margin-top:8px}
+.wzbusy{display:flex;gap:12px;align-items:center;margin-top:10px;padding:12px;border-radius:12px;background:color-mix(in srgb,var(--leaf) 7%,var(--solid))}
+.wzchk{margin:6px 0 4px 18px;font-size:13px;color:var(--mute)}.wzchk li{margin:3px 0}
+.rgh{display:flex;align-items:center;gap:8px;margin:16px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.rgh span{font-size:11px;background:var(--line);border-radius:999px;padding:1px 7px;letter-spacing:0}
+.rgh::after{content:"";flex:1;height:1px;background:var(--line)}
+.rql .rgh:first-child{margin-top:4px}
+.rq.paper{border-left:3px solid #31688e}.rq.paper .rk{background:color-mix(in srgb,#31688e 16%,var(--solid));color:#31688e}
+body.cc-dark .rq.paper .rk{color:#8fc3e6}
+.rsum{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--mute);margin:2px 0 8px}.rsum span{display:inline-flex;gap:5px;align-items:center}
+.rnotes{color:var(--cau)}
+.spnav{display:flex;gap:8px;align-items:center;margin-left:auto}
+.demobar{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:14px;background:color-mix(in srgb,#fde725 22%,var(--solid));border:1px solid color-mix(in srgb,#bddf26 60%,var(--line));font-size:14px}.demobar span{flex:1}
+.wmap svg{max-width:420px}.wmap .wgl{stroke:var(--line);stroke-width:.6}
 </style>
 </head>
 <body>
@@ -1234,6 +1268,7 @@ body.ribdrag,body.ribdrag *{cursor:grabbing!important;user-select:none}
 <script src="js/plus.js"></script>
 <script src="js/res.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/world.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

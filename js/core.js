@@ -4,7 +4,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let W=null,R=null,M=null,DESK=null,DESK0=null;
 const SAMPLE=[{id:"f1",name:"North pivot",crop:"peanut",loc:"tifton",plant:"2026-05-12"},{id:"f2",name:"Home farm",crop:"cotton",loc:"moultrie",plant:"2026-05-05"},{id:"f3",name:"Brooklet test plot",crop:"cotton",loc:"brooklet",plant:"2025-05-08"},{id:"f4",name:"Tifton corn",crop:"corn_ga",loc:"tifton",plant:"2026-03-25"},{id:"f5",name:"Camilla soybeans",crop:"soy_ga",loc:"camilla",plant:"2026-05-20"},{id:"f6",name:"Mead corn (Nebraska)",crop:"corn_ne",loc:"mead",plant:"2026-05-01"},{id:"f7",name:"York soybeans",crop:"soy_ne",loc:"york",plant:"2026-05-08"},{id:"f8",name:"Holdrege sorghum",crop:"sorghum_ne",loc:"holdrege",plant:"2026-05-20"}];
-const DEMOIDS=new Set(SAMPLE.map(x=>x.id));let SHOWDEMO=store.get("cc_demo",1);
+const DEMOIDS=new Set(SAMPLE.map(x=>x.id));let SHOWDEMO=store.get("cc_demo2",0);
 const isOwn=f=>f&&!f.demo&&!DEMOIDS.has(f.id);
 function ownFields(){const a=store.get("cc_fields",[]);return(Array.isArray(a)?a:[]).filter(isOwn)}
 function buildFields(own){own=(own||ownFields()).filter(isOwn);return[...own,...((SHOWDEMO||!own.length)?SAMPLE.map(x=>({...x,demo:1})):[])]}
@@ -24,17 +24,17 @@ const fmtl=d=>md(d).toLocaleDateString(LOC,{weekday:"long",month:"long",day:"num
 const doy=mmdd=>fromIso(yr()+"-"+mmdd);
 function rng(seed){let s=seed%2147483647||7;return()=>(s=s*16807%2147483647)/2147483647}
 function gauss(r){return Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(2*Math.PI*r())}
-function heat(c,h,l){const C=R.crops[c].heat;if(C.unit=="DD60")return Math.max(0,(h+l)/2-C.base);if(C.floor){h=Math.max(h,C.floor);l=Math.max(l,C.floor)}return Math.max(0,(Math.min(h,C.cap||200)+l)/2-C.base)}
+function heat(c,h,l){const C=R.crops[c].heat;if(C.unit=="days")return 1;if(h==null||l==null)return 0;if(C.unit=="DD60")return Math.max(0,(h+l)/2-C.base);if(C.floor){h=Math.max(h,C.floor);l=Math.max(l,C.floor)}return Math.max(0,(Math.min(h,C.cap||200)+l)/2-C.base)}
 const pct=(v,p)=>v[Math.min(v.length-1,Math.max(0,Math.round(p*(v.length-1))))];
 function lastDay(f){const a=W[f.loc].yrs[f.plant.slice(0,4)].hi;let i=a.length-1;while(i>0&&a[i]==null)i--;return i}
 function model(){
   const f=F(),L=W[f.loc],Y=f.plant.slice(0,4),act=L.yrs[Y],C=R.crops[f.crop],P=fromIso(f.plant),LD=lastDay(f);
-  if(S.t==null)S.t=Math.max(0,Math.min(50,LD-P));
-  const T=Math.max(P,Math.min(P+S.t,LD)),END=364;
+  if(S.t==null)S.t=isOwn(f)?0:Math.max(0,Math.min(50,LD-P));
+  const END=Math.min(729,((L.norm&&L.norm.hi.length)||365)-1),T=Math.max(P,Math.min(P+S.t,LD));
   const ens=L.good.filter(y=>String(y)!==Y).map(y=>L.yrs[String(y)]);
   const fill=new Set(act.fill||[]);
   const fc={};for(let k=1;k<=7;k++){const d=T+k;if(d>END||act.hi[d]==null)break;const r=rng(d*13+f.loc.length*7+ +Y);fc[d]={hi:Math.round(act.hi[d]+gauss(r)*k*.45),lo:Math.round(act.lo[d]+gauss(r)*k*.35),pr:act.pr[d]>=5?Math.max(40,88-6*k):Math.min(45,8+5*k)}}
-  const hd=(y,d)=>heat(f.crop,y.hi[d],y.lo[d]),hn=d=>heat(f.crop,L.norm.hi[d],L.norm.lo[d]);
+  const hn=d=>heat(f.crop,L.norm.hi[d],L.norm.lo[d]),hd=(y,d)=>y.hi[d]==null?hn(d):heat(f.crop,y.hi[d],y.lo[d]);
   const accd={},rcum={},ncum={},nrc={};let acc=0,rain=0,na=0,nr=0;
   for(let d=P;d<=END;d++){na+=hn(d);nr+=L.norm.pr[d];ncum[d]=na;nrc[d]=nr;if(d<=T){acc+=hd(act,d);rain+=act.pr[d];accd[d]=acc;rcum[d]=rain}}
   const ensCum=ens.map(y=>{const c={};let a=acc;for(let d=T+1;d<=END;d++){const src=(d<=T+7&&act.hi[d]!=null)?act:y;a+=hd(src,d);c[d]=a}return c});
@@ -73,5 +73,6 @@ function model(){
   const frostP={};for(let d=0;d<=END;d++)frostP[d]=ens.filter(y=>y.lo[d]!=null&&y.lo[d]<=32).length/Math.max(1,ens.length);
   return M={f,L,act,C,P,T,LD,END,fc,fill,acc,rain,accd,rcum,ncum,nrc,proj,stages,occ,mine,pw,Y,span,hd,hn,ens,frostP};
 }
+const estL=x=>x&&x.by=="ai"?tr("Model's estimate"):"Claude's estimate";
 const srcLink=k=>{const s=R.sources[k];return s?`<a href="${esc(s.u)}">${esc(s.t)}</a>`:""};
 function whenText(o){if(o.lo!=o.hi&&o.dapb!=null)return`${fmt(o.lo)} to ${fmt(o.hi)}, ${o.dap} to ${o.dapb} days after planting`;if(o.lo!=o.hi)return`Most likely ${fmtw(o.d)}; could be ${fmt(o.lo)} to ${fmt(o.hi)}`;return`${fmtw(o.d)}, day ${o.d-M.P}`+(o.orig!=null?` (moved from ${fmt(o.orig)})`:"")}
