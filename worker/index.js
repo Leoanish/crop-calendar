@@ -252,13 +252,45 @@ async function tavily(env, query, n, basic) {
   const r = await fetch("https://api.tavily.com/search", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + env.TAVILY_API_KEY },
     body: JSON.stringify({ query: query.slice(0, 380), ...(basic ? { search_depth: "basic" } : { search_depth: "advanced", chunks_per_source: 3 }), max_results: n, include_answer: false, include_raw_content: false, exclude_domains: SKIPD }), signal: AbortSignal.timeout(30000) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error("search " + r.status + " " + String((d.detail && (d.detail.error || d.detail)) || d.error || "").slice(0, 120));
+  if (!r.ok) { const e = new Error("search " + r.status + " " + String((d.detail && (d.detail.error || d.detail)) || d.error || "").slice(0, 120)); e.status = r.status; throw e; }
   return (d.results || []).filter(x => x && okUrl(x.url));
+}
+/* search with backups: Tavily first; when its monthly credits run out (or it fails), Exa, then Brave plus reading the pages
+   ourselves. A provider that says it is out of credits is skipped for 6 hours, so we don't waste calls on it. */
+async function outGet(p) { try { return !!(await caches.default.match("https://out.internal/" + p)); } catch (e) { return false; } }
+async function outSet(p, sec) { try { await caches.default.put("https://out.internal/" + p, new Response("1", { headers: { "cache-control": "max-age=" + sec } })); } catch (e) {} }
+const pageText = h => String(h || "").replace(/<(script|style|nav|header|footer|noscript|svg)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#?\w+;/g, " ").replace(/\s+/g, " ");
+async function readPage(u) { if (/\.pdf($|\?)/i.test(u)) return ""; try { const r = await fetch(u, { headers: { "user-agent": "Mozilla/5.0 (compatible; CropCalendar/1.0)" }, signal: AbortSignal.timeout(6000) });
+  if (!r.ok || !/html|text/i.test(r.headers.get("content-type") || "")) return ""; return pageText((await r.text()).slice(0, 400000)).slice(0, 20000); } catch (e) { return ""; } }
+async function exa(env, query, n) {
+  const r = await fetch("https://api.exa.ai/search", { method: "POST", headers: { "content-type": "application/json", "x-api-key": env.EXA_API_KEY },
+    body: JSON.stringify({ query: query.slice(0, 380), numResults: n, type: "auto", contents: { text: { maxCharacters: 4000 } } }) });
+  const d = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error("exa " + r.status + " " + String(d.error || d.message || "").slice(0, 100)); e.status = r.status; throw e; }
+  return (d.results || []).filter(x => x && okUrl(x.url)).map(x => ({ title: x.title, url: x.url, content: x.text || "", score: x.score || 0 }));
+}
+async function brave(env, query, n) {
+  const r = await fetch("https://api.search.brave.com/res/v1/web/search?count=" + n + "&q=" + encodeURIComponent(query.slice(0, 380)), { headers: { Accept: "application/json", "X-Subscription-Token": env.BRAVE_KEY } });
+  const d = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error("brave " + r.status); e.status = r.status; throw e; }
+  const res = ((d.web && d.web.results) || []).filter(x => x && okUrl(x.url)).slice(0, n);
+  const texts = await Promise.all(res.map(x => readPage(x.url)));
+  return res.map((x, i) => ({ title: x.title, url: x.url, content: [x.description, ...(x.extra_snippets || []), texts[i]].filter(Boolean).join(" "), score: 0.5 }));
+}
+const OUT = /usage limit|credit|quota|plan limit|exceeded|payment|insufficient/i;
+async function webSearch(env, q, n, basic) {
+  const order = [["tavily", env.TAVILY_API_KEY, () => tavily(env, q, n, basic)], ["exa", env.EXA_API_KEY, () => exa(env, q, n)], ["brave", env.BRAVE_KEY, () => brave(env, q, n)]];
+  let err = null;
+  for (const [p, key, run] of order) {
+    if (!key || await outGet(p)) continue;
+    try { const r = await run(); if (r.length) return r.map(x => ({ ...x, via: p })); }
+    catch (e) { err = e; const st = e.status || +((/ (\d{3}) /.exec(String(e.message)) || [])[1]);
+      if ([401, 402, 403, 429, 432, 433].includes(st) || OUT.test(String(e.message))) await outSet(p, st === 429 ? 120 : 6 * 3600); }
+  }
+  throw err || new Error("no search provider has credits left");
 }
 const USEFUL = /\d|day|week|stage|square|bloom|flower|boll|leaf|node|emerg|plant|sow|harvest|matur|tassel|silk|head|tiller|pod|seed|grain|spray|apply|scout|threshold|fungicide|insect|disease|weed|fertili|nitrogen|irrigat|lb|kg|ha\b|acre|dd60|gdd|heat unit/i;
 const keepUseful = t => { const s = t.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z0-9])/); const k = s.filter(x => x.length > 25 && USEFUL.test(x)); return (k.length >= 2 ? k : s).join(" "); };
 async function research(env, b) {
-  if (!env.TAVILY_API_KEY) throw new Error("research needs TAVILY_API_KEY");
+  if (!env.TAVILY_API_KEY && !env.EXA_API_KEY && !env.BRAVE_KEY) throw new Error("research needs TAVILY_API_KEY (or EXA_API_KEY / BRAVE_KEY)");
   const crop = String(b.crop || "").slice(0, 80), place = String(b.place || "").slice(0, 120), quick = !!b.quick;
   if (!crop) throw new Error("crop is needed");
   const region = place.split(",").map(s => s.trim()).filter(Boolean).slice(-2).join(", ") || place;
@@ -267,15 +299,18 @@ async function research(env, b) {
   if (env.CACHE) { const hit = await env.CACHE.get(key, "json"); if (hit) return { ...hit, cached: true }; }
   const Q = [
     [`${crop} production guide ${region} growth stages days after planting`, 6],
-    [`${crop} ${region} extension planting date crop stages timing management calendar`, 5],
+    [`${crop} ${region} extension planting date crop stages timing management calendar`, 5, quick ? 1 : 0],
   ];
   if (!quick) Q.push([`${crop} diseases management ${region} extension fungicide timing`, 4, 1], [`${crop} insect pests scouting thresholds ${region} extension`, 4, 1], [`${crop} fertilizer irrigation weed control ${region} extension guide`, 4, 1]);
-  const got = await Promise.allSettled(Q.map(([q, n, b]) => tavily(env, q, n, b)));
+  const got = await Promise.allSettled(Q.map(([q, n, b]) => webSearch(env, q, n, b)));
   const seen = new Set(), items = [];
   got.forEach((g, i) => { if (g.status !== "fulfilled") return; for (const x of g.value) { const k = x.url.replace(/[#?].*$/, "").replace(/\/$/, "").toLowerCase(); if (seen.has(k)) continue; seen.add(k);
     items.push({ title: String(x.title || "").slice(0, 180), url: x.url, org: new URL(x.url).hostname.replace(/^www\./, ""), text: keepUseful(String(x.content || "")).slice(0, quick ? 1200 : 1500), score: +x.score || 0, q: i }); } });
   const errs = got.filter(g => g.status === "rejected").map(g => String(g.reason && g.reason.message || g.reason));
-  if (!items.length && errs.length) throw new Error(errs[0]);
+  if (!items.length) { // every search provider is out: reuse this crop's search from another region rather than fail
+    if (env.CACHE) { try { const l = await env.CACHE.list({ prefix: ["rs4", crop, ""].join("|").toLowerCase(), limit: 20 });
+      for (const k of l.keys) { const v = await env.CACHE.get(k.name, "json"); if (v && v.items && v.items.length) return { items: v.items.slice(0, quick ? 8 : 22), cached: true, nearby: k.name.split("|")[2] }; } } catch (e) {} }
+    if (errs.length) throw new Error(errs[0]); }
   /* trust order: universities, extension, government, FAO/CGIAR and crop boards first; commercial blogs only fill gaps */
   const tr = u => { const h = new URL(u).hostname; if (/\.(edu|gov|mil)(\.[a-z]{2})?$|\.ac\.[a-z]{2}$|\.gov\.[a-z]{2}$|extension|fao\.org|cgiar|irri\.org|icrisat|cimmyt|icar|ars\.usda|usda\.gov|nic\.in|\.int$/.test(h)) return 0;
     if (/commission|council|board|association|cotton\.org|cottoninc|uga|journal|oup\.com|springer|wiley|elsevier|sciencedirect|mdpi|frontiersin|scielo/.test(h)) return 1; return 2; };
@@ -296,7 +331,7 @@ export default {
     { const m = /^\/ics\/([a-z0-9]{20,40})\.ics$/.exec(new URL(req.url).pathname);
       if (m && req.method === "GET") { const v = env.CACHE ? await env.CACHE.get("ics:" + m[1]) : null;
         return new Response(v || "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Crop Calendar//EN\r\nX-WR-CALNAME:Crop Calendar\r\nEND:VCALENDAR\r\n", { status: v ? 200 : 404, headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "max-age=1800", "access-control-allow-origin": "*" } }); } }
-    if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), cerebras: !!env.CEREBRAS_API_KEY, users: !!env.CACHE, research: !!env.TAVILY_API_KEY, find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
+    if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), cerebras: !!env.CEREBRAS_API_KEY, users: !!env.CACHE, research: !!(env.TAVILY_API_KEY || env.EXA_API_KEY || env.BRAVE_KEY), searchBackup: [env.EXA_API_KEY && "exa", env.BRAVE_KEY && "brave"].filter(Boolean), find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
     if (!allowed(env, origin)) return J({ error: `This worker doesn't allow ${origin || "this page"}. Add it to ALLOWED_ORIGINS in worker/wrangler.toml.` }, 403, h);
     if (env.LIMITER) {
       const { success } = await env.LIMITER.limit({ key: req.headers.get("CF-Connecting-IP") || "anon" });
