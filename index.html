@@ -1377,6 +1377,11 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
 .rms span{overflow:hidden;text-overflow:ellipsis;background:color-mix(in srgb,var(--solid) 85%,transparent);padding:0 3px;border-radius:4px}
 .rms.fut i{opacity:.55}.rms.nol span{display:none}
 .rms:hover span,.rms:focus-visible span{color:var(--ink)}
+/* v35 phone calendar */
+.icsg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:8px 0}
+.icsc{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;align-content:start;background:var(--solid)}
+.icsc .inline{display:flex;flex-wrap:wrap;gap:6px}
+.icsu{font:500 11px var(--mono);word-break:break-all;background:var(--sunk,var(--bg2));padding:6px 8px;border-radius:8px;margin:0}
 </style>
 </head>
 <body>
@@ -1402,17 +1407,18 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
     <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="n_cancel">Cancel</button><button type="submit" class="btn pri">Add field</button></div>
   </form></div></div>
 
-<script src="js/core.js?v=41"></script>
-<script src="js/views.js?v=41"></script>
-<script src="js/features.js?v=41"></script>
-<script src="js/design.js?v=41"></script>
-<script src="js/tools.js?v=41"></script>
-<script src="js/polish.js?v=41"></script>
-<script src="js/plus.js?v=41"></script>
-<script src="js/res.js?v=41"></script>
-<script src="js/ai.js?v=41"></script>
-<script src="js/world.js?v=41"></script>
-<script src="js/acct.js?v=41"></script>
-<script src="js/app.js?v=41"></script>
+<script src="js/core.js?v=42"></script>
+<script src="js/views.js?v=42"></script>
+<script src="js/features.js?v=42"></script>
+<script src="js/design.js?v=42"></script>
+<script src="js/tools.js?v=42"></script>
+<script src="js/polish.js?v=42"></script>
+<script src="js/plus.js?v=42"></script>
+<script src="js/res.js?v=42"></script>
+<script src="js/ai.js?v=42"></script>
+<script src="js/world.js?v=42"></script>
+<script src="js/acct.js?v=42"></script>
+<script src="js/ics.js?v=42"></script>
+<script src="js/app.js?v=42"></script>
 </body>
 </html>

@@ -260,6 +260,10 @@ export default {
     const origin = req.headers.get("origin") || "";
     const h = cors(env, origin);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
+    /* phone calendar subscriptions: calendar apps fetch this with GET and no page origin */
+    { const m = /^\/ics\/([a-z0-9]{20,40})\.ics$/.exec(new URL(req.url).pathname);
+      if (m && req.method === "GET") { const v = env.CACHE ? await env.CACHE.get("ics:" + m[1]) : null;
+        return new Response(v || "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Crop Calendar//EN\r\nX-WR-CALNAME:Crop Calendar\r\nEND:VCALENDAR\r\n", { status: v ? 200 : 404, headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "max-age=1800" } }); } }
     if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), users: !!env.CACHE, research: !!env.TAVILY_API_KEY, find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
     if (!allowed(env, origin)) return J({ error: `This worker doesn't allow ${origin || "this page"}. Add it to ALLOWED_ORIGINS in worker/wrangler.toml.` }, 403, h);
     if (env.LIMITER) {
@@ -275,6 +279,9 @@ export default {
       if (path === "/chat") return J(await chat(env, body), 200, h);
       if (path === "/groq") { if (!groqKey(env)) return J({ error: "worker needs GROQ_API_KEY" }, 500, h); return J(await groqProxy(env, body), 200, h); }
       if (path.startsWith("/user/") || path.startsWith("/cache/")) { const [o, st] = await users(env, path, body); return J(o, st || 200, h); }
+      if (path === "/ics/put") { if (!env.CACHE) return J({ error: "no storage" }, 503, h); const t = String(body.token || ""), ics = String(body.ics || "");
+        if (!/^[a-z0-9]{20,40}$/.test(t) || !ics.startsWith("BEGIN:VCALENDAR") || ics.length > 400000) return J({ error: "bad calendar" }, 400, h);
+        await env.CACHE.put("ics:" + t, ics, { expirationTtl: 400 * 86400 }); return J({ ok: true }, 200, h); }
       if (path === "/research") return J(await research(env, body), 200, h);
       if (path === "/find") { if (!groqKey(env)) return J({ error: "find needs GROQ_API_KEY" }, 404, h); return J(await find(env, body), 200, h); }
       return J({ error: "not found" }, 404, h);
