@@ -68,8 +68,9 @@ async function gq(messages,o={}){
       if(e instanceof TypeError){/* no readable answer: retry once, then say why */
         try{d=await aiPost("/groq",{messages,browse:!!o.browse,json:!!o.json,max_tokens:o.max||2500,model:o.model||undefined},o.browse?170000:110000)}
         catch(e2){if(!(e2 instanceof TypeError))throw e2;throw new Error(await workerWhy())}}
-      else if(/per day|TPD|daily/i.test(String(e.message)))throw new Error(tr("Groq's free daily allowance is used up. It refills over the day; try again later, or switch Groq to its Developer plan."));
-      else if(/per-minute limit|rate limit|busy/i.test(String(e.message))&&(o._again||0)<4){/* Groq's free plan refills each minute: wait as long as Groq says, then carry on (up to 4 times) */
+      else if(/per day|TPD|daily/i.test(String(e.message))&&!(/retry in (\d+)s/.test(String(e.message))&&+/retry in (\d+)s/.exec(String(e.message))[1]<=70&&(o._again||0)<2)){const m=/retry in (\d+)s/.exec(String(e.message)),at=new Date(Date.now()+(m?+m[1]:3600)*1000);
+        throw new Error(tr("Groq's free daily token allowance is used up. It refills gradually; it should work again around")+" "+at.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+". "+tr("Calendars you already have keep working."))}
+      else if(/per-minute limit|rate limit|busy|per day|TPD|daily/i.test(String(e.message))&&(o._again||0)<4){/* Groq's free plan refills each minute: wait as long as Groq says, then carry on (up to 4 times) */
         const m=/retry in (\d+)s/.exec(String(e.message)),sec=Math.min(65,Math.max(12,m?+m[1]+2:30));
         for(let t=sec;t>0;t--){if(gq.step)gq.step(tr("Groq's free plan is busy, so the build is pausing. Continuing in")+` ${t}s…`);await new Promise(r=>setTimeout(r,1000))}
         return gq(messages,{...o,_again:(o._again||0)+1})}

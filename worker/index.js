@@ -112,7 +112,7 @@ async function groq(env, body, prefer) {
       if (r.status === 401) throw new Error("Groq rejected the key. Add GROQ_API_KEY as a Secret on the worker.");
       if (r.status === 400 && /context_length|context length|too long/i.test(msg)) { last = last || msg; continue; }
       if (r.status === 429 || r.status === 413 || r.status >= 500 || /tokens per minute|TPM|rate limit/i.test(msg)) {
-        last = msg || ("Groq " + r.status);
+        if (!/per day|TPD/i.test(last) || /per day|TPD/i.test(msg)) last = msg || ("Groq " + r.status);
         // Groq says how long to wait ("try again in 7.5s" or a retry-after header); remember the shortest wait
         const m = /try again in\s+(?:(\d+)m)?([\d.]+)s/i.exec(msg), ra = +r.headers.get("retry-after");
         const w = m ? ((+m[1] || 0) * 60 + parseFloat(m[2])) * 1000 : ra ? ra * 1000 : 8000;
@@ -129,7 +129,8 @@ async function groq(env, body, prefer) {
     break;
   }
   if (/^no model available/.test(last)) throw new Error("None of the Groq models in MODELS is available (" + last.slice(20, 140) + "). Update MODELS in wrangler.toml.");
-  if (/per day|TPD/i.test(last)) throw new Error("Groq's free daily allowance (tokens per day) is used up (" + last.slice(0, 120) + ")");
+  if (/per day|TPD/i.test(last)) { const m = /try again in\s+(?:(\d+)h)?(?:(\d+)m)?([\d.]+)s/i.exec(last), sec = m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + parseFloat(m[3]) : 0;
+    throw new Error("Groq's free daily allowance (tokens per day) is used up (retry in " + Math.ceil(sec || 3600) + "s)"); }
   throw new Error("Groq's free plan is at its per-minute limit (retry in " + Math.ceil((lastWait || 30000) / 1000) + "s; " + last.slice(0, 90) + "). Wait about a minute and try again, or move to Groq's Developer plan for higher limits.");
 }
 
