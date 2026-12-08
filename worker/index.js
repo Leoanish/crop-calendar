@@ -26,7 +26,7 @@ const cors = (env, origin) => ({
   "access-control-max-age": "86400", vary: "Origin",
 });
 const groqKey = env => env.GROQ_API_KEY || env.GROQ_KEY || "";
-const MODELS = env => (env.MODELS || env.GROQ_MODEL || "openai/gpt-oss-120b,openai/gpt-oss-20b,llama-3.3-70b-versatile,meta-llama/llama-4-scout-17b-16e-instruct").split(",").map(s => s.trim()).filter(Boolean);
+const MODELS = env => (env.MODELS || env.GROQ_MODEL || "openai/gpt-oss-120b,openai/gpt-oss-20b,llama-3.3-70b-versatile").split(",").map(s => s.trim()).filter(Boolean);
 const norm = o => String(o || "").trim().toLowerCase().replace(/\/+$/, "");
 const allowed = (env, o) => (env.ALLOW_LOCALHOST === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) || (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "https://leoanish.github.io").split(",").map(s => s.trim()).filter(Boolean).map(norm).some(a => a === norm(o) || (a.endsWith("*") && norm(o).startsWith(a.slice(0, -1))));
 const okUrl = u => { try { const x = new URL(u); return (x.protocol === "https:" || x.protocol === "http:") && !/^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(x.hostname) && !x.hostname.endsWith(".internal"); } catch { return false; } };
@@ -94,11 +94,12 @@ async function groq(env, body, prefer) {
   let models = MODELS(env); if (prefer && models.includes(prefer)) models = [prefer, ...models.filter(m => m !== prefer)];
   if (body.tools) models = models.filter(m => m.startsWith("openai/gpt-oss")); // only gpt-oss has browser_search
   if (!models.length) models = ["openai/gpt-oss-120b"];
-  let last = "";
+  let last = "", gone = new Set();
   const sleep = ms => new Promise(res => setTimeout(res, ms));
   for (let round = 0; round < 2; round++) {
     let wait = 0;
     for (const model of models) {
+      if (gone.has(model)) continue;
       const payload = { ...body, model }; if (model.startsWith("openai/gpt-oss")) payload.reasoning_effort = "low";
       if (!model.startsWith("openai/gpt-oss")) delete payload.reasoning_effort;
       const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -117,13 +118,14 @@ async function groq(env, body, prefer) {
         continue;
       }
       if (body.response_format && /json|response_format/i.test(msg)) throw new Error("json " + msg.slice(0, 160));
-      if (/model.*(not found|does not exist|decommissioned)|not supported/i.test(msg)) { last = msg; continue; }
+      if (r.status === 404 || /model.*(not found|does not exist|decommissioned)|not supported/i.test(msg)) { gone.add(model); if (!last) last = "no model available: " + msg; continue; }
       throw new Error("Groq " + r.status + " " + msg.slice(0, 200));
     }
     // every model was busy: wait as long as Groq asked (up to 25 s) and try once more
     if (round === 0 && wait && wait <= 25000) { await sleep(wait + 300); continue; }
     break;
   }
+  if (/^no model available/.test(last)) throw new Error("None of the Groq models in MODELS is available (" + last.slice(20, 140) + "). Update MODELS in wrangler.toml.");
   throw new Error("Groq's free plan is at its per-minute limit (" + last.slice(0, 90) + "). Wait about a minute and try again, or move to Groq's Developer plan for higher limits.");
 }
 

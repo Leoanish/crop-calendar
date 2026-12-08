@@ -7,7 +7,7 @@ compatibility_date = "2026-11-01"
 ALLOWED_ORIGINS = "https://leoanish.github.io"
 # Groq models tried in order; the next one is used when the first is rate-limited or down.
 # Only gpt-oss models can browse the web, so /find skips any others.
-MODELS = "openai/gpt-oss-120b,openai/gpt-oss-20b,llama-3.3-70b-versatile,meta-llama/llama-4-scout-17b-16e-instruct"
+MODELS = "openai/gpt-oss-120b,openai/gpt-oss-20b,llama-3.3-70b-versatile"
 # Set to "1" to also allow http://localhost while testing.
 ALLOW_LOCALHOST = "0"
 
