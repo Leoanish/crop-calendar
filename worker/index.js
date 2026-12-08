@@ -94,7 +94,7 @@ async function groq(env, body, prefer) {
   let models = MODELS(env); if (prefer && models.includes(prefer)) models = [prefer, ...models.filter(m => m !== prefer)];
   if (body.tools) models = models.filter(m => m.startsWith("openai/gpt-oss")); // only gpt-oss has browser_search
   if (!models.length) models = ["openai/gpt-oss-120b"];
-  let last = "", gone = new Set();
+  let last = "", gone = new Set(), lastWait = 0;
   const sleep = ms => new Promise(res => setTimeout(res, ms));
   for (let round = 0; round < 2; round++) {
     let wait = 0;
@@ -122,11 +122,12 @@ async function groq(env, body, prefer) {
       throw new Error("Groq " + r.status + " " + msg.slice(0, 200));
     }
     // every model was busy: wait as long as Groq asked (up to 25 s) and try once more
+    lastWait = wait;
     if (round === 0 && wait && wait <= 25000) { await sleep(wait + 300); continue; }
     break;
   }
   if (/^no model available/.test(last)) throw new Error("None of the Groq models in MODELS is available (" + last.slice(20, 140) + "). Update MODELS in wrangler.toml.");
-  throw new Error("Groq's free plan is at its per-minute limit (" + last.slice(0, 90) + "). Wait about a minute and try again, or move to Groq's Developer plan for higher limits.");
+  throw new Error("Groq's free plan is at its per-minute limit (retry in " + Math.ceil((lastWait || 30000) / 1000) + "s; " + last.slice(0, 90) + "). Wait about a minute and try again, or move to Groq's Developer plan for higher limits.");
 }
 
 // /groq: the page sends the conversation; the worker adds the key, picks the model (with fallback) and returns the text.
