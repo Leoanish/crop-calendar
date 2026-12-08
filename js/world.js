@@ -348,7 +348,30 @@ function attachDD(C){const ref=DDREF.find(r=>r.crop.test((C.crop||"")+" "+(C.nam
     C.hvGap=10}
   let n=0;for(const s of C.stages){const v=ddOf(ref,s.n);if(v){s.dd=v[0];s.ddr=v[1];n++}else delete s.dd;for(const y of (s.sub||[])){const w=ddOf(ref,y.n);if(w)y.dd=w[0];else delete y.dd}}
   if(n){C.ddh=ref.h;C.ddScale=!!ref.scale;C.ddsrc={u:ref.src,t:ref.org}}}
-function fixWindows(C){if(!C||!Array.isArray(C.stages)||!C.stages.length)return;const st=C.stages;try{fixOrder(C)}catch(e){}try{attachDD(C)}catch(e){}if(C.src&&C.src.t)C.src.t=C.src.t.replace(/cerebras\/(\S+) on Groq/,"$1 on Cerebras");
+/* ---------- milestone hygiene: what a model returns as "milestones" sometimes isn't one ----------
+   jobs (scouting, sprays) slip in, the same milestone appears twice, or a coded milestone (VT, R1, R3…) lands days away from
+   the main stage it starts or sits in. Clean that up so the detail row and the calendar agree with the main stages. */
+const JOBLIKE=/scout|spray|applica|\bapply|fungicide|herbicide|insecticide|fertili[sz]|top-?dress|side-?dress|irrigat|sampl|survey|monitor/i;
+const leadCode=n=>{const m=/\b(V[ET]|V\d{1,2}|R[1-8])\b/.exec(String(n||""));return m?m[1]:null};
+function cleanSubs(C){const st=C.stages.filter(s=>s.dap!=null).sort((a,b)=>a.dap-b.dap);if(!st.length)return;
+  /* a main stage that starts the same day as the one before it (e.g. "Boll development" with "Flowering") moves to halfway to the next */
+  for(let i=1;i<st.length;i++){const a=st[i-1],b=st[i],c=st[i+1];if(b.dap<=a.dap+2&&c&&c.dap-a.dap>20){const was=b.dap;b.dap=Math.round((a.dap+c.dap)/2);b.rv=b.rv||`Moved from day ${was}: it was listed as starting the same day as ${a.n}.`;}}
+
+  const ref=typeof DDREF!="undefined"?DDREF.find(r=>r.crop.test((C.crop||"")+" "+(C.name||""))):null,seen=new Set();
+  let all=[];for(const s of st)for(const y of (s.sub||[])){if(!y||!y.n||y.dap==null||JOBLIKE.test(y.n))continue;const k=leadCode(y.n)||String(y.n).toLowerCase().replace(/\(.*?\)/g,"").replace(/[^a-z0-9]+/g," ").trim();if(seen.has(k))continue;seen.add(k);all.push(y)}
+  st.forEach(s=>delete s.sub);
+  const rank=n=>stageRank(n),range=s=>{const cs=(String(s.n).match(/\b(V[ET]|V\d{1,2}|R[1-8])\b/g)||[]).map(rank);return cs.length?[Math.min(...cs),Math.max(...cs)]:null};
+  for(const y of all){const code=leadCode(y.n);let host=null;
+    if(code){const r=rank(code);host=st.find(s=>leadCode(s.n)==code)||st.find(s=>{const g=range(s);return g&&r>=g[0]&&r<=g[1]})||[...st].reverse().find(s=>{const g=range(s);return g&&g[0]<=r})||null}
+    if(!host)host=[...st].reverse().find(s=>s.dap<=y.dap)||st[0];
+    const i=st.indexOf(host),nx=st[i+1],hi=nx?nx.dap-1:Infinity;
+    if(code&&leadCode(host.n)==code)y.dap=host.dap;/* the milestone that starts this stage happens the day it starts */
+    else if(code&&ref&&ref.code&&ref.code[code]!=null&&ref.code[leadCode(host.n)]!=null){const d0=ref.code[leadCode(host.n)],d1=nx&&ref.code[leadCode(nx.n)],f=d1?(ref.code[code]-d0)/(d1-d0):null;
+      y.dap=Math.round(f!=null&&f>0&&f<1?host.dap+f*(nx.dap-host.dap):host.dap*ref.code[code]/d0)}
+    y.dap=Math.max(host.dap,Math.min(hi,y.dap));(host.sub=host.sub||[]).push(y)}
+  st.forEach(s=>s.sub&&s.sub.sort((a,b)=>a.dap-b.dap));
+}
+function fixWindows(C){if(!C||!Array.isArray(C.stages)||!C.stages.length)return;const st=C.stages;try{fixOrder(C)}catch(e){}try{cleanSubs(C)}catch(e){}try{attachDD(C)}catch(e){}if(C.src&&C.src.t)C.src.t=C.src.t.replace(/cerebras\/(\S+) on Groq/,"$1 on Cerebras");
   for(const s of st)if(s.sub){s.sub=s.sub.filter(x=>!TRANSIENT.test(x.n));if(!s.sub.length)delete s.sub}
   if(C.model=="dap-heat"){let ch=0;for(const s of st){const an=anchorOf(C.crop||C.name,s.n);if(an&&s.dap!=null&&(s.dap<an[1]||s.dap>an[2])){const was=s.dap;s.dap=an[4];if(s.sub)s.sub=s.sub.map(x=>({...x,dap:x.dap+(s.dap-was)}));s.rv=`Moved from day ${was} to day ${s.dap}: ${an[3]} normally falls between day ${an[1]}–${an[2]} after planting in extension guides.`;ch=1}}if(ch){st.sort((a,b)=>a.dap-b.dap);C.made={...(C.made||{}),fixed:1}}}delete st.at(-1).end;
   if(st.filter(x=>x.end==null).length<3)st.forEach(x=>delete x.end)}
