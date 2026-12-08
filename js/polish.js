@@ -50,7 +50,7 @@ function drawQuizTool(){}/* replaced by a newer version further on */
 let JF="all",JT="note";
 const JK={done:["Done","harvest"],app:["Application","spray"],scout:["Scouting","scout"],stage:["Stage seen","leaf"],note:["Note","records"],photo:["Photos","sun"],cost:["Cost","apply"],task:["My task","my"]};
 function journalItems(){const f=M.f,id=f.id,it=[];const occByKey={};M.occ.forEach(o=>occByKey[o.key]=o);
-  const rr=recs[id]||[];const appKeys=new Set(rr.map(r=>r.key).filter(Boolean));
+  const rr=recs[id]||[];
   M.occ.filter(o=>o.chk).forEach(o=>{const r=rr.find(x=>x.key==o.key);it.push({k:r?"app":"done",d:o.d,t:o.j.t+(o.wk?" · week "+o.wk:""),x:r?[r.p,r.r&&r.r+" "+(r.u||""),r.c!=null&&"$"+r.c+"/acre"].filter(Boolean).join(" · "):(KN[o.j.k]||""),del:r?`data-delrec="${esc(r.id)}"`:`data-undone="${esc(o.key)}"`})});
   rr.filter(r=>!r.key||!occByKey[r.key]||!occByKey[r.key].chk).forEach(r=>it.push({k:r.kind=="scout"?"scout":"app",d:fromIso(r.d),t:r.job||(r.kind=="scout"?"Scouting":"Application"),x:[r.p,r.r&&r.r+" "+(r.u||""),r.n,r.c!=null&&"$"+r.c+"/acre"].filter(Boolean).join(" · "),del:`data-delrec="${esc(r.id)}"`}));
   Object.entries(scout).filter(([k])=>k.startsWith(id+"|")).forEach(([k,s])=>{const o=occByKey[k];if(!o)return;it.push({k:"scout",d:o.d,t:o.j.t,x:[s.v!=null&&("Count "+s.v),s.n,s.t||s.msg].filter(Boolean).join(" · "),del:`data-delscout="${esc(k)}"`})});

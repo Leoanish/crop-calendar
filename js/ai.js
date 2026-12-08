@@ -22,7 +22,6 @@ function aiJson(t){t=String(t||"").replace(/^```(?:json)?|```$/gm,"");try{return
 
 /* "Own Groq key" mode, as in the Cotton x ENSO Explorer: the key stays in this browser and is sent only to api.groq.com.
    Links can't be checked from the page (other sites block it), so they are marked "check link". */
-const GTOP=["planting","fertility","weeds","pests","diseases","irrigation","harvest","budgets","programs"],GKIND=["guide","factsheet","tool","program","contact","budget","video","data"];
 
 
 function aiFindResources(){}/* replaced by a newer version further on */
