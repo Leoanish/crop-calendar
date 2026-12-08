@@ -464,9 +464,11 @@ async function rebuildPack(pk,bg){const C=packs[pk];if(!C||!C.place||(REB&&REB.s
   catch(e){REB={pk,st:"err",bg,msg:tr("Couldn't rebuild")+": "+String(e.message||e).slice(0,200)};if(S.mode=="srcs")drawSources();return false}}
 /* quick first build, then a deeper pass in the background that reads more sources and stage timing and updates the calendar */
 let REFINE=null;const RFTRY={};
+/* only the field being viewed gets background work; switching fields starts its turn */
+{let lastF=null;const _r=render;render=function(){_r.apply(this,arguments);const f=M&&M.f&&M.f.id;if(f&&f!==lastF){lastF=f;if(typeof refineSoon=="function")refineSoon(15000)}}}
 {const pd=store.get("cc_pend",null);if(pd&&pd.pk&&pd.next&&packs[pd.pk]){const N=pd.next,P0=packs[pd.pk];REFINE={pk:pd.pk,prev:JSON.parse(JSON.stringify(P0)),next:N,pending:1,msg:`${N.made&&N.made.nsrc||""} ${tr("sources for your location")}.`}}}
 function refineSoon(ms){clearTimeout(refineSoon.t);refineSoon.t=setTimeout(async()=>{if(REB&&REB.st=="load"){refineSoon(30000);return}
-  const pk=Object.keys(packs).find(k=>!(REFINE&&REFINE.pending&&REFINE.pk==k)&&packs[k]&&packs[k].made&&(packs[k].made.quick||packs[k].made.fixed||(packs[k].model=="dap-heat"&&packs[k].place&&packs[k].stages.slice(0,-1).some(x=>MILE.test(x.n))&&!packs[k].made.mile)||(packs[k].model=="dap-heat"&&packs[k].place&&!packs[k].stages.some(x=>x.sub&&x.sub.length)&&!packs[k].made.nosub)||leafBad(packs[k])||anchorBad(packs[k]))&&packs[k].place&&(RFTRY[k]||0)<3&&fields.some(f=>isOwn(f)&&f.crop==k));if(!pk)return;
+  const pk=Object.keys(packs).find(k=>!(REFINE&&REFINE.pending&&REFINE.pk==k)&&packs[k]&&packs[k].made&&(packs[k].made.quick||packs[k].made.fixed||(packs[k].model=="dap-heat"&&packs[k].place&&packs[k].stages.slice(0,-1).some(x=>MILE.test(x.n))&&!packs[k].made.mile)||(packs[k].model=="dap-heat"&&packs[k].place&&!packs[k].stages.some(x=>x.sub&&x.sub.length)&&!packs[k].made.nosub)||leafBad(packs[k])||anchorBad(packs[k]))&&packs[k].place&&(RFTRY[k]||0)<3&&M&&M.f&&isOwn(M.f)&&M.f.crop==k);if(!pk)return;
   RFTRY[pk]=(RFTRY[pk]||0)+1;const ok=await rebuildPack(pk,true);refineSoon(ok?20000:180000)},ms)}
 {const _dv3=drawView;drawView=function(){_dv3.apply(this,arguments);const vm=document.querySelector(".vmain");if(!vm||!M)return;let b=$("refbar");
   const busy=REB&&REB.bg&&REB.st=="load"&&REB.pk==M.f.crop,done=REFINE&&REFINE.pk==M.f.crop;
