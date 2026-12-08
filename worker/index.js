@@ -15,6 +15,7 @@
      CACHE            optional KV namespace; /find answers are kept 7 days so repeat searches cost nothing
      BRAVE_KEY / SEARXNG_URL / LLM_BASE / LLM_KEY   optional, only for the older search + pick path without Groq
    POST /groq {messages, browse?, json?, max_tokens?} -> {text, model}   (used by the calendar: building crop calendars and finding sources)
+   /user/check|create|load|save {id, data?}  and  /cache/get|put {key, pack?}   (need the CACHE KV namespace)
    GET / or /health -> {ok, service, models, keyConfigured, find, search} */
 const J = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", ...h } });
 const cors = (env, origin) => ({
@@ -167,12 +168,50 @@ Return {"items":[{"title":"","org":"","url":"https://...","kind":"${KINDS.join("
   return res;
 }
 
+/* User IDs and the shared calendar cache, both in the CACHE KV namespace.
+   No passwords: a user ID is the key to that person's saved fields. */
+const UID = s => /^[a-z0-9][a-z0-9_-]{2,31}$/.test(s);
+const ckey = s => String(s || "").toLowerCase().replace(/[^a-z0-9|.,_ -]/g, "").slice(0, 160);
+async function suggest(env, id) {
+  const base = id.replace(/[-_]?\d+$/, "").slice(0, 24) || "grower", out = [];
+  for (let i = 0; i < 12 && out.length < 3; i++) {
+    const c = base + "-" + (i < 6 ? Math.floor(10 + Math.random() * 90) : Math.floor(100 + Math.random() * 900));
+    if (!out.includes(c) && !(await env.CACHE.get("u:" + c))) out.push(c);
+  }
+  return out;
+}
+async function users(env, path, b) {
+  if (!env.CACHE) return [{ error: "Saving by user ID isn't switched on yet (the worker needs its CACHE storage)." }, 503];
+  const id = String(b.id || "").trim().toLowerCase();
+  if (path === "/cache/get") { const v = await env.CACHE.get("c:" + ckey(b.key), "json"); return [{ hit: !!v, pack: v || null }]; }
+  if (path === "/cache/put") {
+    const v = JSON.stringify(b.pack || null);
+    if (!b.key || !b.pack || v.length > 200000) return [{ error: "nothing to cache" }, 400];
+    await env.CACHE.put("c:" + ckey(b.key), v, { expirationTtl: 90 * 86400 }); return [{ ok: true }];
+  }
+  if (!UID(id)) return [{ error: "A user ID is 3 to 32 letters, numbers, - or _." }, 400];
+  const cur = await env.CACHE.get("u:" + id, "json");
+  if (path === "/user/check") return [{ id, free: !cur, suggest: cur ? await suggest(env, id) : [] }];
+  if (path === "/user/create") {
+    if (cur) return [{ error: "taken", suggest: await suggest(env, id) }, 409];
+    await env.CACHE.put("u:" + id, JSON.stringify({ at: Date.now(), data: {} })); return [{ ok: true, id }];
+  }
+  if (path === "/user/load") { if (!cur) return [{ error: "No calendar saved under that ID." }, 404]; return [{ id, at: cur.at, data: cur.data || {} }]; }
+  if (path === "/user/save") {
+    if (!cur) return [{ error: "No calendar saved under that ID." }, 404];
+    const v = JSON.stringify({ at: Date.now(), data: b.data && typeof b.data === "object" ? b.data : {} });
+    if (v.length > 5000000) return [{ error: "Too much to save (photos?). Remove some photos and try again." }, 413];
+    await env.CACHE.put("u:" + id, v); return [{ ok: true, at: Date.now() }];
+  }
+  return [{ error: "not found" }, 404];
+}
+
 export default {
   async fetch(req, env) {
     const origin = req.headers.get("origin") || "";
     const h = cors(env, origin);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
-    if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
+    if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), users: !!env.CACHE, find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
     if (!allowed(env, origin)) return J({ error: `This worker doesn't allow ${origin || "this page"}. Add it to ALLOWED_ORIGINS in worker/wrangler.toml.` }, 403, h);
     if (env.LIMITER) {
       const { success } = await env.LIMITER.limit({ key: req.headers.get("CF-Connecting-IP") || "anon" });
@@ -186,6 +225,7 @@ export default {
       if (path === "/check") return J({ status: await check(Array.isArray(body.urls) ? body.urls.map(String) : []) }, 200, h);
       if (path === "/chat") return J(await chat(env, body), 200, h);
       if (path === "/groq") { if (!groqKey(env)) return J({ error: "worker needs GROQ_API_KEY" }, 500, h); return J(await groqProxy(env, body), 200, h); }
+      if (path.startsWith("/user/") || path.startsWith("/cache/")) { const [o, st] = await users(env, path, body); return J(o, st || 200, h); }
       if (path === "/find") { if (!groqKey(env)) return J({ error: "find needs GROQ_API_KEY" }, 404, h); return J(await find(env, body), 200, h); }
       return J({ error: "not found" }, 404, h);
     } catch (e) { return J({ error: String(e.message || e) }, 502, h); }

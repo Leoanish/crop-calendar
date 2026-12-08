@@ -1305,6 +1305,30 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
 .tmap img{position:absolute;width:256px;height:256px;max-width:none;filter:saturate(.85)}
 .tpin{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#d4483b;border:3px solid #fff;box-shadow:0 0 0 6px rgba(212,72,59,.25),0 2px 6px rgba(0,0,0,.3)}
 .tatt{position:absolute;right:4px;bottom:3px;font:500 10px var(--sans);background:rgba(255,255,255,.8);padding:1px 5px;border-radius:4px;color:#333}
+/* v29 user ID */
+.idm{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:light-dark(rgba(30,28,15,.28),rgba(0,0,0,.6));-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);padding:16px}
+.idm[hidden]{display:none}
+.idmc{background:var(--solid,light-dark(#fff,#1d1f1b));border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.22);padding:22px 22px 18px;width:min(440px,100%);display:grid;gap:10px}
+.idmc h2{margin:0;font-size:19px}.idmc .note{margin:0}
+.idtabs{display:flex;gap:4px;background:light-dark(#f1f1ec,#2a2c27);border-radius:10px;padding:3px}
+.idtabs button{flex:1;border:0;background:none;padding:7px 8px;border-radius:8px;font:inherit;font-size:13.5px;cursor:pointer;color:inherit}
+.idtabs button[aria-selected=true]{background:light-dark(#fff,#3a3d36);box-shadow:0 1px 3px rgba(0,0,0,.1);font-weight:600}
+.idlbl{display:grid;gap:5px;font-size:13px;font-weight:600}
+.idlbl input{font:600 17px ui-monospace,SFMono-Regular,Menlo,monospace;padding:10px 12px;border-radius:10px;border:1.5px solid light-dark(#d6d6cc,#44473f);background:light-dark(#fff,#151613);color:inherit;letter-spacing:.02em}
+.idlbl input:focus{outline:none;border-color:#2e7d32}
+.idmsg{min-height:18px;font-size:13px}.idmsg.ok{color:#2e7d32}.idmsg.bad{color:#c0392b}
+.idsug{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.idsug .chip{font:600 13px ui-monospace,Menlo,monospace;border:1px solid light-dark(#cfe3d0,#35513a);background:light-dark(#eef7ee,#1f2e21);color:light-dark(#1f5f23,#a6dcaa);border-radius:999px;padding:4px 10px;cursor:pointer}
+.idact{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:4px}
+.idbig{font:700 26px ui-monospace,SFMono-Regular,Menlo,monospace;text-align:center;padding:14px;border-radius:12px;background:light-dark(#eef7ee,#1f2e21);color:light-dark(#1f5f23,#b9e6bc);border:2px dashed light-dark(#9fcca2,#3f6b44);word-break:break-all;letter-spacing:.03em;user-select:all}
+.idbig.sm{font-size:17px;padding:8px;margin:4px 0}
+#idcopy{justify-self:center}
+.idwarn{margin:0;font-size:14px;line-height:1.5;background:light-dark(#fff8e6,#2e2814);border:1px solid light-dark(#f0d48a,#5a4a1e);border-radius:10px;padding:10px 12px}
+.idw{position:relative}.idw[hidden]{display:none}
+.idchip{list-style:none;display:inline-flex;align-items:center;gap:6px;font:600 12.5px ui-monospace,Menlo,monospace;padding:5px 10px;border-radius:999px;border:1px solid light-dark(#d9d9cf,#3d4038);cursor:pointer;white-space:nowrap;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.idchip::-webkit-details-marker{display:none}
+.iddot{width:7px;height:7px;border-radius:50%;background:#2e9d52;flex:none}.iddot[data-s=saving]{background:#e0a100}.iddot[data-s=error]{background:#d9534f}
+.idmenu{width:260px}
 </style>
 </head>
 <body>
@@ -1340,6 +1364,7 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
 <script src="js/res.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/world.js"></script>
+<script src="js/acct.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

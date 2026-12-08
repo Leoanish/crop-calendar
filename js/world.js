@@ -326,7 +326,7 @@ Object.assign(DICT.pt,{"Your places":"Seus locais","Place":"Local","Area (option
 {const _dv=drawView;drawView=function(){_dv.apply(this,arguments);const vm=document.querySelector(".vmain");if(!vm||!M)return;let b=$("demobar");
   const none=!fields.some(isOwn);document.body.classList.toggle("nofld",none);
   const pc=$("plaincal");
-  if(none){if(!b){vm.insertAdjacentHTML("afterbegin",`<div id="demobar" class="demobar empty">${ico("fields",22)}<div><b>${tr("No fields yet")}</b><span>${tr("Set up a field to get its calendar: any crop, anywhere, from your planting date.")} ${tr("Your fields are saved only in this browser; no one else can see them.")}</span></div><button class="btn pri" id="demowiz">${ico("plus",14)} ${tr("Set up my field")}</button></div><div id="plaincal"></div>`)}drawPlain()}
+  if(none){if(!b){vm.insertAdjacentHTML("afterbegin",`<div id="demobar" class="demobar empty">${ico("fields",22)}<div><b>${tr("No fields yet")}</b><span>${tr("Set up a field to get its calendar: any crop, anywhere, from your planting date.")} ${(typeof MYID!="undefined"&&MYID?tr("Your fields are saved under your user ID")+" "+MYID+".":tr("Your fields are saved only in this browser; no one else can see them."))}</span></div><button class="btn pri" id="demowiz">${ico("plus",14)} ${tr("Set up my field")}</button></div><div id="plaincal"></div>`)}drawPlain()}
   else{if(b)b.remove();if(pc)pc.remove()}}}
 /* with no fields, a plain month calendar */
 let PLM=0;

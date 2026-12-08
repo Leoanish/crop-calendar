@@ -19,7 +19,7 @@ ALLOW_LOCALHOST = "0"
 #   limit = 20
 #   period = 60
 
-# Optional cache so repeat searches cost no Groq tokens (recommended on the free tier):
+# Storage for user IDs, the shared calendar cache and /find answers (Cloudflare KV):
 #   npx wrangler kv namespace create CACHE   then paste the id it prints below and uncomment.
 # [[kv_namespaces]]
 # binding = "CACHE"

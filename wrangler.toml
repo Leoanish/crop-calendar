@@ -8,3 +8,9 @@ compatibility_date = "2026-11-01"
 ALLOWED_ORIGINS = "https://leoanish.github.io"
 MODELS = "openai/gpt-oss-120b,openai/gpt-oss-20b,llama-3.3-70b-versatile,meta-llama/llama-4-scout-17b-16e-instruct"
 ALLOW_LOCALHOST = "0"
+
+# Storage for user IDs and the shared calendar cache (Cloudflare KV).
+# Create a KV namespace in the Cloudflare dashboard, then put its ID here and uncomment:
+# [[kv_namespaces]]
+# binding = "CACHE"
+# id = "paste-id-here"
