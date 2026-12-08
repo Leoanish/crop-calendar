@@ -1437,6 +1437,18 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
 .rms.nx span{color:var(--ink);font-weight:700;background:color-mix(in srgb,var(--stc) 16%,var(--solid))}
 .rms.nx small{font-weight:600;color:var(--ink2)}
 .rms.nol i{width:7px;height:7px;left:-4px;top:1px}
+
+/* v39: detailed bar back to the two-lane layout, without label backgrounds; a connector only where it can't cross another label */
+.rtrack.det{height:62px}.rtrack.det.two{height:80px}
+.rdl{top:39px;height:1.5px;opacity:1}
+.rms{top:34px}
+.rms span,.rms.nx span,.rms:hover span,.rms:focus-visible span{top:13px;background:transparent!important;padding:0 2px}
+.rms.l1 span{top:30px}
+.rms.l1.nocon::before{display:none}
+.rms:hover span,.rms:focus-visible span{text-decoration:underline;text-decoration-color:var(--stc);text-underline-offset:2px}
+.rpb{top:36px;height:7px}
+.rms.nx i{box-shadow:0 0 0 2px var(--solid),0 0 0 3.5px var(--stc)}
+.rms.nx small{font-weight:600;color:var(--ink2)}
 </style>
 </head>
 <body>
@@ -1462,18 +1474,18 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
     <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="n_cancel">Cancel</button><button type="submit" class="btn pri">Add field</button></div>
   </form></div></div>
 
-<script src="js/core.js?v=54"></script>
-<script src="js/views.js?v=54"></script>
-<script src="js/features.js?v=54"></script>
-<script src="js/design.js?v=54"></script>
-<script src="js/tools.js?v=54"></script>
-<script src="js/polish.js?v=54"></script>
-<script src="js/plus.js?v=54"></script>
-<script src="js/res.js?v=54"></script>
-<script src="js/ai.js?v=54"></script>
-<script src="js/world.js?v=54"></script>
-<script src="js/acct.js?v=54"></script>
-<script src="js/ics.js?v=54"></script>
-<script src="js/app.js?v=54"></script>
+<script src="js/core.js?v=56"></script>
+<script src="js/views.js?v=56"></script>
+<script src="js/features.js?v=56"></script>
+<script src="js/design.js?v=56"></script>
+<script src="js/tools.js?v=56"></script>
+<script src="js/polish.js?v=56"></script>
+<script src="js/plus.js?v=56"></script>
+<script src="js/res.js?v=56"></script>
+<script src="js/ai.js?v=56"></script>
+<script src="js/world.js?v=56"></script>
+<script src="js/acct.js?v=56"></script>
+<script src="js/ics.js?v=56"></script>
+<script src="js/app.js?v=56"></script>
 </body>
 </html>

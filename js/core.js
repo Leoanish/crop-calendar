@@ -29,6 +29,7 @@ const pct=(v,p)=>v[Math.min(v.length-1,Math.max(0,Math.round(p*(v.length-1))))];
 /* today in the visitor's own time zone */
 const todayIso=()=>{const n=new Date();return`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-${String(n.getDate()).padStart(2,"0")}`},todayIdx=()=>fromIso(todayIso());
 function lastDay(f){const a=W[f.loc].yrs[f.plant.slice(0,4)].hi;let i=a.length-1;while(i>0&&a[i]==null)i--;return i}
+let M_DDNOW=0;
 function model(){
   const f=F(),L=W[f.loc],Y=f.plant.slice(0,4),act=L.yrs[Y],C=R.crops[f.crop],P=fromIso(f.plant),END=Math.min(729,((L.norm&&L.norm.hi.length)||365)-1),now=todayIdx();
   /* planting after the last recorded day (a season still to come): fill the rest with normals, marked as filled */
@@ -50,8 +51,30 @@ function model(){
   const stages=C.stages.map(s=>{const o={...s,g:target(s),...pred(target(s))};if(s.end)o.endp=pred(byDD?s.end*vf:nCum(Math.round(s.end*vf)));return o});
   /* day-based packs: weather may stretch or shrink a stage, but only within 85%–120% of its days after planting,
      so a cold spell (no heat) or a hot one can never pile every stage onto the planting week */
+  /* degree days first: a stage with a published threshold (e.g. cotton first bloom 775-850 DD60, corn R1 1,486 GDD) is timed
+     by the heat this field has actually had, then the forecast, then each past year at this place for the rest of the season.
+     Stages without one keep the days-after-planting path below. */
+  const SUBDD=new Map();const DDH=!byDD&&C.ddh&&stages.some(s=>s.dd!=null)?C.ddh:null;
+  if(DDH){const hu=(h,l)=>{if(h==null||l==null)return null;if(DDH.floor!=null){h=Math.max(h,DDH.floor);l=Math.max(l,DDH.floor)}return Math.max(0,(Math.min(h,DDH.cap||200)+l)/2-DDH.base)};
+    const nu=d=>hu(L.norm.hi[d],L.norm.lo[d])||0,uu=(y,d)=>{const v=hu(y.hi[d],y.lo[d]);return v==null?nu(d):v};
+    const a2={};let A=0;for(let d=P;d<=T;d++){A+=uu(act,d);a2[d]=A}
+    const e2=ens.map(y=>{const c={};let a=A;for(let d=T+1;d<=END;d++){const src=(d<=T+7&&act.hi[d]!=null)?act:y;a+=uu(src,d);c[d]=a}return c});
+    const pdd=g=>{for(let d=P;d<=T;d++)if(a2[d]>=g)return{done:1,lo:d,med:d,hi:d};const v=e2.map(c=>{for(let d=T+1;d<=END;d++)if(c[d]>=g)return d;return END+1}).sort((a,b)=>a-b);return{done:0,lo:pct(v,.1),med:pct(v,.5),hi:pct(v,.9)}};
+    const mf=C.ddScale?vf:1;M_DDNOW=A;
+    for(const s of stages){if(s.dd==null)continue;const r=pdd(s.dd*mf);if(r.med>END)continue;
+      const an=typeof anchorOf=="function"?anchorOf(C.crop||C.name,s.n):null;if(an&&(r.med-P<an[1]-10||r.med-P>an[2]+20))continue;/* weather data gap: keep days after planting */
+      s._dd=r}
+    for(const x of C.stages)for(const y of (x.sub||[]))if(y.dd!=null){const r=pdd(y.dd*mf);if(r.med<=END)SUBDD.set(y,r.med)}/* checked against the regional days below */}
   if(!byDD){const lim=(o,dap)=>{const x=dap*vf,a=P+Math.min(Math.round(x*.85),Math.round(x)-2),b=P+Math.max(Math.round(x*1.2),Math.round(x)+3);for(const k of ["lo","med","hi"])o[k]=Math.max(a,Math.min(b,o[k]));o.lo=Math.min(o.lo,o.med);o.hi=Math.max(o.hi,o.med);o.done=o.med<=T?1:0};
     let prev=P;for(const s of stages){if(s.dap==null)continue;lim(s,s.dap);if(s.med<=prev){const k=prev+1-s.med;s.med+=k;s.lo+=k;s.hi+=k;s.done=s.med<=T?1:0}prev=s.med;if(s.endp&&s.end!=null){lim(s.endp,s.end);if(s.endp.med<=s.med){s.endp.med=s.med+1;s.endp.hi=Math.max(s.endp.hi,s.endp.med)}}}}
+  /* published degree-day thresholds are measured in one region (cotton's in the mid-South, corn's in the Corn Belt). Use them where
+     they agree with this region's guides (within 15%); where they don't, the regional days after planting win, stretched by this
+     season's heat as above, and the stage keeps the degree-day date as a note. */
+  if(DDH){let prev=P;for(const s of stages){const r=s._dd;delete s._dd;if(r&&!s.obs){const a=s.med-P,b=r.med-P;if(Math.abs(b-a)<=Math.max(4,.15*a))Object.assign(s,r,{by:"dd",g:s.dd*(C.ddScale?vf:1)});else s.ddoff=r.med}
+      if(s.med<=prev){const k=prev+1-s.med;s.med+=k;s.lo+=k;s.hi+=k;s.done=s.med<=T?1:0}prev=s.med}}
+  /* harvest follows defoliation by the time the harvest aid needs to work (cotton: 10-14 days) */
+  {const df=stages.find(s=>/defoliat|harvest aid|desiccat/i.test(s.n)&&!/harvest$/i.test(s.n.trim())),hv=stages.find(s=>/^harvest\b|\bharvest$/i.test(s.n.trim())&&s!==df);
+    if(df&&hv){const gap=C.hvGap||10;if(hv.med<df.med+gap){const k=df.med+gap-hv.med;hv.med+=k;hv.lo+=k;hv.hi+=k;hv.done=hv.med<=T?1:0}}}
   {const ob=obs[f.id]||{};let off=0;const sh=(o,k)=>({...o,med:o.med+k,lo:o.lo+k,hi:o.hi+k});for(const s of stages){const o=ob[s.n];if(o){const d=fromIso(o);if(d<=T&&d>=P){off=d-s.med;s.pmed=s.med;s.med=s.lo=s.hi=d;s.done=1;s.obs=1;if(s.endp)s.endp=sh(s.endp,off);continue}}if(off&&!s.done){Object.assign(s,sh(s,off));if(s.med<=T){s.med=T+1;s.lo=Math.min(s.lo,s.med);s.hi=Math.max(s.hi,s.med)}s.shift=off;if(s.endp)s.endp=sh(s.endp,off)}}}
   const stg=n=>stages.find(s=>s.n==n);
   const occ=[];
@@ -85,7 +108,7 @@ function model(){
   const lastS=stages.at(-1),span=Math.max(60,Math.min(END,Math.max(lastS.hi,lastS.endp?lastS.endp.hi:0)+10)-P);
   const frostP={};for(let d=0;d<=END;d++)frostP[d]=ens.filter(y=>y.lo[d]!=null&&y.lo[d]<=32).length/Math.max(1,ens.length);
   /* finer sub-stages (for example pinhead → matchhead → candle square) move with the main stages */
-  const subs=byDD?[]:stages.flatMap((s,i)=>(s.sub||[]).filter(x=>x&&x.dap!=null).map(x=>({n:x.n,k:x.k||"m",d:x.d||"",dap:x.dap,st:s.n,si:i,med:warp(x.dap)})));
+  const subs=byDD?[]:stages.flatMap((s,i)=>(s.sub||[]).filter(x=>x&&x.dap!=null).map(x=>({n:x.n,k:x.k||"m",d:x.d||"",dap:x.dap,st:s.n,si:i,...(()=>{const w=warp(x.dap),d=SUBDD.get(x),nx=stages[i+1],ok=d!=null&&s.by=="dd"&&Math.abs(d-w)<=Math.max(4,.15*(w-P))&&d>=s.med&&(!nx||d<nx.med);return{med:ok?d:w,by:ok?"dd":""}})()})));
   return M={f,L,act,C,P,T,LD,END,now,pre,fc,fill,acc,rain,accd,rcum,ncum,nrc,proj,stages,subs,occ,mine,pw,Y,span,hd,hn,ens,frostP};
 }
 const estL=x=>x&&x.by=="ai"?tr("Model's estimate"):"Claude's estimate";
