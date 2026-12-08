@@ -102,7 +102,7 @@ async function cacheGet(crop,variety,loc){const key=cacheKey(crop,variety,loc);i
     if(!C.stages||!C.stages.length)return null;
     C.place=loc;C.name=`${String(C.name||crop).replace(/\s*\(.*\)$/,"")} (${L.name.split(",")[0]})`;C.made={...(C.made||{}),quick:false,cached:Date.now()};
     packs[k]=C;mergePacks();save2();return k}catch(e){return null}}
-async function cachePut(pk){const C=packs[pk];if(!C||!C.place||!C.made||C.made.quick||C.stages.filter(s=>leafy(s.n)).length>=2)return;const key=cacheKey(C.crop||C.name,C.variety||"",C.place);if(!key||!idOn())return;
+async function cachePut(pk){const C=packs[pk];if(!C||!C.place||!C.made||C.made.quick||leafBad(C))return;const key=cacheKey(C.crop||C.name,C.variety||"",C.place);if(!key||!idOn())return;
   try{await idPost("/cache/put",{key,pack:{pk,C}},15000)}catch(e){}}
 {const _wp=wzPlan;wzPlan=async function(){const z=WZ;if(!z||!z.loc||!z.ct||!z.ct.trim())return _wp.apply(this,arguments);
   const have=Object.entries(R.crops).find(([k,C])=>C.place==z.loc&&C.crop&&C.crop.toLowerCase()==z.ct.trim().toLowerCase()&&(C.variety||"")==(z.vr||"").trim());
