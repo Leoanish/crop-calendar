@@ -26,7 +26,7 @@ const cors = (env, origin) => ({
   "access-control-max-age": "86400", vary: "Origin",
 });
 const groqKey = env => env.GROQ_API_KEY || env.GROQ_KEY || "";
-const MODELS = env => (env.MODELS || env.GROQ_MODEL || "openai/gpt-oss-120b,openai/gpt-oss-20b,llama-3.3-70b-versatile").split(",").map(s => s.trim()).filter(Boolean);
+const MODELS = env => (env.MODELS || env.GROQ_MODEL || "openai/gpt-oss-120b,openai/gpt-oss-20b").split(",").map(s => s.trim()).filter(Boolean);
 const norm = o => String(o || "").trim().toLowerCase().replace(/\/+$/, "");
 const allowed = (env, o) => (env.ALLOW_LOCALHOST === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) || (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "https://leoanish.github.io").split(",").map(s => s.trim()).filter(Boolean).map(norm).some(a => a === norm(o) || (a.endsWith("*") && norm(o).startsWith(a.slice(0, -1))));
 const okUrl = u => { try { const x = new URL(u); return (x.protocol === "https:" || x.protocol === "http:") && !/^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(x.hostname) && !x.hostname.endsWith(".internal"); } catch { return false; } };
@@ -109,6 +109,7 @@ async function groq(env, body, prefer) {
       if (r.ok) { d._model = model; return d; }
       const msg = (d.error && d.error.message) || "";
       if (r.status === 401) throw new Error("Groq rejected the key. Add GROQ_API_KEY as a Secret on the worker.");
+      if (r.status === 400 && /context_length|context length|too long/i.test(msg)) { last = last || msg; continue; }
       if (r.status === 429 || r.status === 413 || r.status >= 500 || /tokens per minute|TPM|rate limit/i.test(msg)) {
         last = msg || ("Groq " + r.status);
         // Groq says how long to wait ("try again in 7.5s" or a retry-after header); remember the shortest wait
@@ -127,6 +128,7 @@ async function groq(env, body, prefer) {
     break;
   }
   if (/^no model available/.test(last)) throw new Error("None of the Groq models in MODELS is available (" + last.slice(20, 140) + "). Update MODELS in wrangler.toml.");
+  if (/per day|TPD/i.test(last)) throw new Error("Groq's free daily allowance (tokens per day) is used up (" + last.slice(0, 120) + ")");
   throw new Error("Groq's free plan is at its per-minute limit (retry in " + Math.ceil((lastWait || 30000) / 1000) + "s; " + last.slice(0, 90) + "). Wait about a minute and try again, or move to Groq's Developer plan for higher limits.");
 }
 
