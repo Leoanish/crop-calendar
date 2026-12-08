@@ -101,9 +101,10 @@ Object.assign(DICT.pt,{"Resources":"Recursos","Planting & stand":"Plantio e esta
 
 /* ---------- draggable season timeline ---------- */
 let RDRAG=null;
-function ribDay(tr0,x){const r=tr0.getBoundingClientRect(),P=+tr0.dataset.p,sp=+tr0.dataset.span,mx=+$("tday").max||0;return Math.max(P,Math.min(P+mx,Math.round(P+(x-r.left)/r.width*sp)))}
+function ribDay(tr0,x){const r=tr0.getBoundingClientRect(),P=+tr0.dataset.p,sp=+tr0.dataset.span,mx=+$("tday").max||0;const k=ribK(tr0),pct=(x-r.left)/r.width*100;return Math.max(P,Math.min(P+mx,Math.round(k?ribDayAt(k,pct):P+pct/100*sp)))}
+function ribK(tr0){const v=tr0.dataset.k;if(!v)return null;return v.split(",").map(x=>x.split(":").map(Number))}
 function ribStage(d){const ns=M.stages.filter(s=>!s.endp);let n=tr("Planted");for(const s of ns)if(s.med<=d)n=tr(s.n);return n}
-function ribShow(tr0,d){const P=+tr0.dataset.p,sp=+tr0.dataset.span,nd=tr0.querySelector(".rneedle"),tip=nd&&nd.querySelector(".rtip");if(!nd)return;nd.style.left=((d-P)/sp*100)+"%";if(tip){tip.textContent=`${fmtw(d)} · ${tr("day")} ${d-P} · ${ribStage(d)}`}nd.classList.add("drag")}
+function ribShow(tr0,d){const P=+tr0.dataset.p,sp=+tr0.dataset.span,nd=tr0.querySelector(".rneedle"),tip=nd&&nd.querySelector(".rtip");if(!nd)return;{const k=ribK(tr0);nd.style.left=(k?ribPc(k,d):(d-P)/sp*100)+"%"}if(tip){tip.textContent=`${fmtw(d)} · ${tr("day")} ${d-P} · ${ribStage(d)}`}nd.classList.add("drag")}
 function ribCommit(d){S.t=d-M.P;S.view=null;S.day=null;S.wk=null;S.pop=0;render()}
 document.addEventListener("pointerdown",e=>{const tr0=e.target.closest&&e.target.closest(".rtrack");if(!tr0||e.button)return;RDRAG={tr0,x:e.clientX,moved:false,id:e.pointerId,onNeedle:!!e.target.closest(".rneedle")};if(RDRAG.onNeedle){e.preventDefault();RDRAG.moved=true;tr0.setPointerCapture&&tr0.setPointerCapture(e.pointerId);ribShow(tr0,ribDay(tr0,e.clientX))}},true);
 document.addEventListener("pointermove",e=>{if(!RDRAG)return;if(!RDRAG.moved&&Math.abs(e.clientX-RDRAG.x)>5){RDRAG.moved=true;RDRAG.tr0.setPointerCapture&&RDRAG.tr0.setPointerCapture(RDRAG.id);document.body.classList.add("ribdrag")}if(RDRAG.moved){e.preventDefault();ribShow(RDRAG.tr0,ribDay(RDRAG.tr0,e.clientX))}},true);
