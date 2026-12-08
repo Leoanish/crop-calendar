@@ -85,7 +85,7 @@ function model(){
   const lastS=stages.at(-1),span=Math.max(60,Math.min(END,Math.max(lastS.hi,lastS.endp?lastS.endp.hi:0)+10)-P);
   const frostP={};for(let d=0;d<=END;d++)frostP[d]=ens.filter(y=>y.lo[d]!=null&&y.lo[d]<=32).length/Math.max(1,ens.length);
   /* finer sub-stages (for example pinhead → matchhead → candle square) move with the main stages */
-  const subs=byDD?[]:stages.flatMap((s,i)=>(s.sub||[]).filter(x=>x&&x.dap!=null).map(x=>({n:x.n,d:x.d||"",dap:x.dap,st:s.n,si:i,med:warp(x.dap)})));
+  const subs=byDD?[]:stages.flatMap((s,i)=>(s.sub||[]).filter(x=>x&&x.dap!=null).map(x=>({n:x.n,k:x.k||"m",d:x.d||"",dap:x.dap,st:s.n,si:i,med:warp(x.dap)})));
   return M={f,L,act,C,P,T,LD,END,now,pre,fc,fill,acc,rain,accd,rcum,ncum,nrc,proj,stages,subs,occ,mine,pw,Y,span,hd,hn,ens,frostP};
 }
 const estL=x=>x&&x.by=="ai"?tr("Model's estimate"):"Claude's estimate";

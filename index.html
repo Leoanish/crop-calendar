@@ -1371,6 +1371,12 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
 .rseg.rsubs{top:30px;height:20px;font-size:10.5px;border-style:dashed;background:color-mix(in srgb,var(--stc) 12%,var(--solid))}
 .rseg.rsubs.now{background:color-mix(in srgb,var(--stc) 30%,var(--solid))}
 
+/* v34 milestones on the detail row */
+.rms{all:unset;position:absolute;top:31px;height:18px;display:flex;align-items:center;gap:4px;transform:translateX(-5px);cursor:pointer;z-index:2;max-width:130px;font:600 10.5px var(--sans);color:var(--ink2);white-space:nowrap}
+.rms i{flex:none;width:9px;height:9px;transform:rotate(45deg);background:var(--stc);border-radius:2px;box-shadow:0 0 0 2px var(--solid)}
+.rms span{overflow:hidden;text-overflow:ellipsis;background:color-mix(in srgb,var(--solid) 85%,transparent);padding:0 3px;border-radius:4px}
+.rms.fut i{opacity:.55}.rms.nol span{display:none}
+.rms:hover span,.rms:focus-visible span{color:var(--ink)}
 </style>
 </head>
 <body>
@@ -1396,17 +1402,17 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
     <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="n_cancel">Cancel</button><button type="submit" class="btn pri">Add field</button></div>
   </form></div></div>
 
-<script src="js/core.js?v=34"></script>
-<script src="js/views.js?v=34"></script>
-<script src="js/features.js?v=34"></script>
-<script src="js/design.js?v=34"></script>
-<script src="js/tools.js?v=34"></script>
-<script src="js/polish.js?v=34"></script>
-<script src="js/plus.js?v=34"></script>
-<script src="js/res.js?v=34"></script>
-<script src="js/ai.js?v=34"></script>
-<script src="js/world.js?v=34"></script>
-<script src="js/acct.js?v=34"></script>
-<script src="js/app.js?v=34"></script>
+<script src="js/core.js?v=35"></script>
+<script src="js/views.js?v=35"></script>
+<script src="js/features.js?v=35"></script>
+<script src="js/design.js?v=35"></script>
+<script src="js/tools.js?v=35"></script>
+<script src="js/polish.js?v=35"></script>
+<script src="js/plus.js?v=35"></script>
+<script src="js/res.js?v=35"></script>
+<script src="js/ai.js?v=35"></script>
+<script src="js/world.js?v=35"></script>
+<script src="js/acct.js?v=35"></script>
+<script src="js/app.js?v=35"></script>
 </body>
 </html>
