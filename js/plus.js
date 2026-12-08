@@ -2,20 +2,12 @@
 
 /* ---------- live spray hours (weather.gov hourly forecast) ---------- */
 const LIVE={};
-function hourOf(t,tz){try{return +new Intl.DateTimeFormat("en-US",{hour:"numeric",hour12:false,timeZone:tz||undefined}).format(t)%24}catch(e){return t.getHours()}}
-function dayKey(t,tz){try{return new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:tz||undefined}).format(t)}catch(e){return t.toISOString().slice(0,10)}}
+
+
 function hrLv(h){let lv=0;const why=[];if(h.pop>=50){lv=2;why.push(h.pop+"% "+tr("rain"))}else if(h.pop>=30){lv=Math.max(lv,1);why.push(h.pop+"% "+tr("rain"))}
   if(h.ws>10){lv=2;why.push(h.ws+" mph")}else if(h.ws<3){lv=Math.max(lv,1);why.push(tr("calm air"))}
   if(h.temp>=90){lv=Math.max(lv,1);why.push(h.temp+"°F")}return{lv,why}}
-async function loadLiveHours(loc,force){const L=W[loc];if(!L||L.lat==null)return;const c=LIVE[loc];if(c&&!force&&(c.st=="load"||(Date.now()-(c.at||0)<36e5)))return;
-  LIVE[loc]={st:"load"};paintLive();
-  try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),9000);
-    const p=await(await fetch(`https://api.weather.gov/points/${L.lat.toFixed(4)},${L.lon.toFixed(4)}`,{signal:ctl.signal,headers:{Accept:"application/geo+json"}})).json();
-    const h=await(await fetch(p.properties.forecastHourly,{signal:ctl.signal,headers:{Accept:"application/geo+json"}})).json();
-    const tz=p.properties.timeZone;
-    const hrs=h.properties.periods.slice(0,96).map(x=>{const n=String(x.windSpeed||"").match(/\d+/g)||[0];const temp=x.temperatureUnit=="C"?Math.round(x.temperature*9/5+32):x.temperature;
-      const o={t:new Date(x.startTime),temp,ws:Math.max(...n.map(Number)),pop:(x.probabilityOfPrecipitation&&x.probabilityOfPrecipitation.value)||0,dir:x.windDirection||"",sf:x.shortForecast||""};o.h=hourOf(o.t,tz);o.k=dayKey(o.t,tz);Object.assign(o,hrLv(o));return o});
-    LIVE[loc]={st:"ok",at:Date.now(),hrs,tz}}catch(e){LIVE[loc]={st:"err",at:Date.now()}}paintLive()}
+function loadLiveHours(){}/* replaced by a newer version further on */
 function liveWindows(hrs){const days={};hrs.forEach(x=>{(days[x.k]=days[x.k]||[]).push(x)});
   return Object.entries(days).slice(0,3).map(([k,a])=>{const day=a.filter(x=>x.h>=6&&x.h<=20);const win=[];let cur=null;
     day.forEach(x=>{if(x.lv==0){if(cur&&x.h==cur.b+1){cur.b=x.h;cur.xs.push(x)}else{cur={a:x.h,b:x.h,xs:[x]};win.push(cur)}}else cur=null});

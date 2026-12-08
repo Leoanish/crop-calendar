@@ -33,7 +33,7 @@ function render(){
 function dayItems(d){return{jobs:M.occ.filter(o=>o.d==d),mine:M.mine.filter(t=>t.dd==d),stages:M.stages.filter(s=>s.med==d||(s.endp&&s.endp.med==d)),subs:(M.subs||[]).filter(x=>x.med==d)}}
 function drawCal(){if((S.mode||"month")=="week")drawWeek();else if((S.mode||"month")=="month")drawMonth();drawPanel();drawPop(false)}
 function drawSide(){drawPanel()}
-function drawDrawer(){}
+
 /* the season bar is balanced: each stage gets a share that is part its real length and part equal,
    so one long stage can't squeeze the short ones into slivers (dates on the bar stay exact) */
 function ribKnots(P,E,ds){const b=[P,...ds.filter(d=>d>P&&d<E),E].filter((d,i,a)=>i==0||d>a[i-1]),n=b.length-1,span=E-P;if(n<1)return[[P,0],[E,100]];
@@ -49,7 +49,10 @@ function ribbonHtml(){const {P,T,stages}=M;const ns=stages.filter(s=>!s.endp),la
   let ticks="";if(det){const bnd=[...ns.map(s=>s.med),...M.subs.map(x=>x.med),E].sort((a,b)=>a-b);
     const mpc=M.subs.filter(x=>x.k!="p").map(x=>pc(x.med));let lastL=-99;ticks=M.subs.map(x=>{const xp=pc(x.med),nx=mpc.find(q=>q>xp+.01),room=(nx==null?100:nx)-xp,lbl=x.k!="p"&&xp-lastL>=4&&room>=5;if(lbl)lastL=xp;if(x.k!="p")return`<button class="rms${x.med>T?" fut":""}${lbl?"":" nol"}" data-goto="${x.med}" data-sub="${esc(x.n)}" style="--stc:${stC(x.si)};left:${pc(x.med)}%;max-width:max(14px,calc(${room.toFixed(2)}% - 4px))" title="${esc(x.n)} · ${fmt(x.med)} · ${tr("day")} ${x.med-P}"><i></i><span>${esc(x.n)}</span></button>`;const b=bnd.find(d=>d>x.med)||E,w=pc(b)-pc(x.med),nw=T>=x.med&&T<b;return`<button class="rseg rsubs${nw?" now":""}${x.med>T?" fut":""}" data-goto="${x.med}" data-sub="${esc(x.n)}" style="--stc:${stC(x.si)};--rtx:${txtOn(stC(x.si))};left:${pc(x.med)}%;width:${w}%" title="${esc(x.n)} (${esc(x.st)}) · ${fmt(x.med)} · ${tr("day")} ${x.med-P}"><span>${esc(x.n)}</span></button>`}).join("")}
   return`<div class="rhead">${stageArt(ns.filter(s=>s.med<=T).at(-1)||null,34)}<b>Season</b>${hasSub?`<button class="rdet${det?" on":""}" data-detail="1" aria-pressed="${!!det}" title="${tr("Show the finer sub-stages on the season bar and calendar")}">${det?"✓ ":""}${tr("Detailed stages")}${hasSub?` · ${M.subs.length}`:""}</button>`:""}<span>${T>last.med?`${tr("Day")} ${T-P} · ${tr("season ended")} ${fmt(last.med)}`:`${tr("Day")} ${T-P} ${tr("of about")} ${last.med-P}`}</span><span class="note">${fmt(P)} – ${fmt(last.med)}</span></div><div class="rtrack${det?" det":""}" data-p="${P}" data-span="${span}" data-k="${KN.map(x=>x[0]+":"+x[1].toFixed(3)).join(",")}" title="Drag to move through the season">${bars}${win}${ticks}<div class="rneedle" style="left:${pc(T)}%" role="slider" tabindex="0" aria-label="Calendar date" aria-valuemin="0" aria-valuemax="${span}" aria-valuenow="${T-P}" aria-valuetext="${fmtw(T)}"><i></i><span class="rtip"></span></div></div>`}
-function drawView(){const m=S.mode||"month";
+/* things other parts of the app draw after the main view, in order */
+const AFTERVIEW=[];
+function drawView(){drawViewMain.apply(this,arguments);for(const h of AFTERVIEW)h()}
+function drawViewMain(){const m=S.mode||"month";
   document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-selected",b.dataset.mode==m));
   for(const k of VIEWS)$("v_"+k).hidden=k!=m;const mm=$("morem");if(mm){mm.open=false;mm.classList.toggle("on",["trends","records","report","learn","trials","packs","sync"].includes(m))}
   const rb=ribbonHtml();if($("ribbon"))$("ribbon").innerHTML=rb;if($("ribbonw"))$("ribbonw").innerHTML=rb;requestAnimationFrame(()=>{fitRibbon();watchRibbon()});if(typeof paintBell=="function")paintBell();
@@ -178,33 +181,8 @@ function monthOutlook(a,b){const {L,ens,T,act}=M;const mn=md(a).toLocaleDateStri
     const tone=e-a>=9?(r<rn*.6?"drier than normal":r>rn*1.4?"wetter than normal":"near normal"):"normal "+(rn/100).toFixed(1)+" in";
     pills.push(`<span class="mp so"><small>So far</small>${(r/100).toFixed(1)} in, ${tone}</span>`)}
   return pills.join("")}
-function dayDetail(d){
-  const {P,T,act,fc,L,f,accd,ncum,rcum,nrc,proj,C}=M;const it=dayItems(d);const obs=d<=T,unit=C.heat.unit;
-  let wx,heatTxt,cumTxt,rainTxt;
-  if(obs){wx=`${act.hi[d]}° / ${act.lo[d]}°F`;rainTxt=`${(act.pr[d]/100).toFixed(2)} in`}else if(fc[d]){wx=`${fc[d].hi}° / ${fc[d].lo}°F forecast`;rainTxt=`${fc[d].pr}% chance`}else{wx=`${Math.round(L.norm.hi[d])}° / ${Math.round(L.norm.lo[d])}°F normal`;rainTxt=`${(L.norm.pr[d]/100).toFixed(2)} in normal`}
-  const dn=`${Math.round(L.norm.hi[d])}° / ${Math.round(L.norm.lo[d])}°`;const U=unit.charAt(0).toUpperCase()+unit.slice(1);
-  if(d>=P){heatTxt=obs?M.hd(act,d).toFixed(0):M.hn(d).toFixed(0);cumTxt=obs?Math.round(accd[d]):(proj[d]?`about ${Math.round(proj[d][1])}`:"")}
-  const sinceRain=d>=P&&obs?`${(rcum[d]/100).toFixed(1)} in (normal ${(nrc[d]/100).toFixed(1)})`:"";
-  const jobs=it.jobs.map(o=>`<div class="item${o.chk?" done":""}"><input type="checkbox" data-chk="${o.id}" ${o.chk?"checked":""} aria-label="Mark done"><div><div class="t">${esc(o.j.t)}${o.wk?" week "+o.wk:""}${((o.j).by=="claude"||(o.j).by=="ai")?'<span class="mine">'+estL(o.j)+'</span>':""}</div><div class="d">${whenText(o)}</div>${o.warn?`<div class="warn">${esc(o.warn)}</div>`:""}<details><summary>Why, and the source</summary>${fmtDesc(o.j.d)}${o.note?`<p>${esc(o.note)}</p>`:""}${o.info?`<p>${esc(o.info)}</p>`:""}<p class="note">Source: ${srcLink(o.j.src)}${o.j.src2?", "+srcLink(o.j.src2):""}</p></details>${slogHtml(o)}<div class="inline"><label class="note" for="mv${o.id}">Move to</label><input type="date" id="mv${o.id}" data-move="${o.id}" value="${iso(o.d)}">${o.orig!=null?`<button class="btn sm" data-unmove="${o.id}">Reset date</button>`:""}</div></div></div>`).join("");
-  const mine=it.mine.map(t=>`<div class="item${t.done?" done":""}"><input type="checkbox" data-mychk="${esc(t.id)}" ${t.done?"checked":""} aria-label="Mark done"><div><div class="t">${esc(t.t)}</div><div class="inline"><button class="btn sm" data-mydel="${esc(t.id)}">Delete</button></div></div></div>`).join("");
-  const st=(d==M.P?[`<div class="item"><span class="sdot" style="--stc:${PLANT};margin-top:5px"></span><div><div class="t">Planting</div><div class="d">Crop planted. Day counts and heat units start here.</div></div></div>`]:[]).concat(it.stages.map(s=>`<div class="item"><span class="sdot" style="--stc:${stC(M.stages.indexOf(s))};margin-top:5px"></span><div><div class="t">Stage: ${esc(s.n)}${s.done?", reached":""}</div><div class="d">${s.done?"":`Likely range ${fmt(s.lo)} to ${fmt(s.hi)}`}</div><div class="d">${esc(s.d)}</div>${s.learn?`<div class="learn"><b>What's happening:</b> ${fmtDesc(s.learn)}${lensBlock(s)}</div>`:""}</div></div>`)).join("");
-  const note=(notes[f.id]||{})[iso(d)]||"";const wn=wxNote(d),pi=d>=P?phaseAt(d):-1,ph=pi>=0?M.stages[pi]:null;
-  const brings=wn?`<div class="brings ${wn.c}"><span>${wn.i}</span><div><b>${esc(wn.t)}</b><div>${esc(wn.long)}</div></div></div>`:`<div class="brings"><span>${obs?"✓":"·"}</span><div><b>${obs?"Nothing unusual":fc[d]?"Nothing unusual in the forecast":"No forecast yet"}</b><div>${obs||fc[d]?"No heat, cold, frost or heavy rain worth flagging.":"Shown below: what is normal for this date. The forecast fills in about a week ahead."}</div></div></div>`;
-  return`<div class="hd"><h3>${fmtl(d)}<div class="sub">${d>=P?"Day "+(d-P)+" after planting":"Before planting"}${d>=P?` · <span style="color:${ph?stC(pi):PLANT}">●</span> ${esc(ph?ph.n:"Planted")} phase`:""}</div></h3><button class="x" data-close="1" aria-label="Close">×</button></div>
-${brings}${ph&&ph.learn&&!it.stages.includes(ph)?`<div class="learn"><div class="lh">Crop phase · ${esc(ph.n)}</div>${fmtDesc(ph.learn)}${lensBlock(ph)}</div>`:""}
-<div><div><div class="facts"><div class="fact"><b>${wx}</b>${obs?"Recorded":fc[d]?"Forecast":"Normal for the date"}</div><div class="fact"><b>${rainTxt}</b>Rain</div>${d>=P?`<div class="fact"><b>${heatTxt}</b>${U} this day</div><div class="fact"><b>${cumTxt}</b>${U} since planting (normal ${Math.round(ncum[d]||0)})</div>`:""}${sinceRain?`<div class="fact"><b>${sinceRain}</b>Rain since planting</div>`:""}<div class="fact"><b>${dn}</b>Normal for this date</div></div></div>
-<div>${st?`<div class="dsec">Crop stage</div>`+st:""}${jobs?`<div class="dsec">Recommended</div>`+jobs:""}${mine?`<div class="dsec">My tasks</div>`+mine:""}${!st&&!jobs&&!mine?`<p class="note">Nothing scheduled on this day.</p>`:""}
-<form class="inline" data-addtask="${d}" style="margin-top:8px"><input type="text" id="addt" placeholder="Add my task for this day" maxlength="80" style="flex:1" aria-label="New task"><button class="btn sm pri" type="submit">Add</button></form>
-<label class="note" for="dnote" style="display:block;margin-top:10px">Field note for this day</label><textarea id="dnote" data-note="${iso(d)}" placeholder="What did you see in the field?">${esc(note)}</textarea><div class="note" id="nsaved" aria-live="polite"></div></div></div>`;
-}
-function drawHero(){const {T,P,stages,occ}=M;let si=-1;stages.forEach((s,k)=>{if(!s.endp&&s.med<=T)si=k});
-  const cur=si>=0?stages[si]:null,nx=stages.find(s=>!s.endp&&s.med>T),win=stages.find(s=>s.endp&&T>=s.med&&T<=s.endp.med);
-  const inD=d=>d==T?"today":d==T+1?"tomorrow":"in "+(d-T)+" days";
-  let h=`<div class="ht"><small>Crop now</small><b><i class="sdot" style="--stc:${cur?stC(si):PLANT}"></i>${esc(cur?cur.n:"Planted")}</b><span>Day ${T-P}${win?" · "+esc(win.n):""}${nx?` · ${esc(nx.n)} ${nx.med-T<=1?inD(nx.med):"in about "+(nx.med-T)+" days"}`:""}</span></div>`;
-  const up=occ.filter(o=>o.d>=T&&!o.chk).sort((a,b)=>a.d-b.d).slice(0,3);
-  h+=up.map(o=>`<button class="ht" data-day="${o.d}"><small>Up next</small><b>${esc(o.j.t)}${o.wk?" "+o.wk:""}</b><span><span class="when">${inD(o.d)}</span> · ${fmt(o.d)}${o.warn?` · <span class="wn">check weather</span>`:""}</span></button>`).join("");
-  if(!up.length)h+=`<div class="ht"><small>Up next</small><b>Nothing left this season</b></div>`;
-  $("hero").innerHTML=h}
+
+
 function dayPop(d){
   const {P,T,act,fc,L,f,accd,ncum,proj,C,stages}=M;const it=dayItems(d),obs=d<=T,U=C.heat.unit.charAt(0).toUpperCase()+C.heat.unit.slice(1);
   const pi=d>=P?phaseAt(d):-1,ph=pi>=0?stages[pi]:null,col=pi>=0?stC(pi):PLANT,wn=wxNote(d),dt=md(d);
@@ -331,7 +309,6 @@ function tagsOf(j){const t=(j.t+" "+(j.d||"")).toLowerCase(),tt=j.t.toLowerCase(
   return r}
 const focusOn=()=>LENS!="farmer"&&LENS!="all";
 const isFoc=j=>focusOn()&&tagsOf(j).has(LENS),isDim=j=>focusOn()&&!tagsOf(j).has(LENS);
-const lensNote=st=>{if(!st||!focusOn())return"";const m=(LN[M.C.base]||{})[st.n];return m&&m[LENS]?m[LENS]:""};
 const lensBlock=st=>{if(!st)return"";const m=(LN[M.C.base]||{})[st.n];if(!m)return"";if(focusOn())return m[LENS]?`<div class="lensn"><span>${LENSES[LENS]} <em>Claude\'s note</em></span>${esc(m[LENS])}</div>`:"";if(LENS=="all")return`<div class="lensn all">${["agron","path","ento","breed"].filter(k=>m[k]).map(k=>`<div><span>${LENSES[k]}</span>${esc(m[k])}</div>`).join("")}<div class="note">Discipline notes are Claude\'s; have a specialist review them.</div></div>`;return""};
 const wxFoc=c=>({path:["rain","storm"],ento:["hot","dry"],agron:["rain","dry","cold","storm"],breed:["hot","cold"]}[LENS]||[]).includes(c);
 function fmtDesc(t,cls){if(!t)return"";t=trx(t);const B=x=>esc(x).replace(/(\b\d[\d,.\/]*(?:\s?(?:to|or|-|–)\s?\d[\d,.\/]*)?(?:\s?(?:%|°F|ppm|GDD|DD60|lb N per acre|lb N\/A|lb\/A|lb|oz\/A|inches|inch|in per day|in|days after planting|days|day|weeks|week|plants per foot|plants per acre|per acre|per 100 sweeps|per 6 row feet|per plant|plants|bu per acre|seed\/acre|hours))?)/g,"<b>$1</b>").replace(/\b(Threshold|Goal|Critical period|Critical value|Do not|Don&#39;t|No N|Never)\b/g,"<b>$1</b>");
@@ -345,9 +322,7 @@ document.addEventListener("dragstart",e=>{const j=e.target.closest&&e.target.clo
 document.addEventListener("dragend",()=>{DRAG=null;document.body.classList.remove("isdrag");document.querySelectorAll(".over,.dragging").forEach(x=>x.classList.remove("over","dragging"))});
 document.addEventListener("dragover",e=>{if(DRAG==null)return;const t=e.target.closest&&e.target.closest("[data-drop]");if(!t)return;e.preventDefault();document.querySelectorAll(".over").forEach(x=>x!=t&&x.classList.remove("over"));t.classList.add("over")});
 document.addEventListener("drop",e=>{const t=e.target.closest&&e.target.closest("[data-drop]");if(!t||DRAG==null)return;e.preventDefault();const o=M.occ[DRAG],d=+t.dataset.drop;if(o){const orig=o.orig!=null?o.orig:o.d;if(d==orig)delete moved[o.key];else moved[o.key]=iso(d);S.day=d;render()}DRAG=null});
-function morningTick(){if(!DESK||!DESK.notification||!store.get("cc_remind",0))return;const now=new Date(),key=now.toDateString();if(now.getHours()<7||store.get("cc_remlast","")==key)return;
-  const cur=S.fid,ct=S.t,lines=[];for(const f of fields){S.fid=f.id;S.t=null;const m=model();const due=m.occ.filter(o=>o.d==m.T&&!o.chk).map(o=>o.j.t);if(due.length)lines.push(f.name+": "+due.join(", "))}S.fid=cur;S.t=ct;model();
-  DESK.notification.show({body:lines.length?lines.join("\n"):"No recommended jobs today."}).catch(()=>{});store.set("cc_remlast",key)}
+function morningTick(){}/* replaced by a newer version further on */
 setInterval(morningTick,5*60*1000);
 /* ===== v15: field tracking, records, photos, search, water, year, map, onboarding, report, learn, trials, packs, sync ===== */
 let obs=store.get("cc_obs",{}),recs=store.get("cc_recs",{}),costs=store.get("cc_costs",{}),photos=store.get("cc_photos",{}),trials=store.get("cc_trials",{}),review=store.get("cc_review",{}),qz=store.get("cc_quiz",{}),packs=store.get("cc_packs",{});

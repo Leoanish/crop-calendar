@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let W=null,R=null,M=null,DESK=null,DESK0=null;
-const SAMPLE=[{id:"f1",name:"North pivot",crop:"peanut",loc:"tifton",plant:"2026-05-12"},{id:"f2",name:"Home farm",crop:"cotton",loc:"moultrie",plant:"2026-05-05"},{id:"f3",name:"Brooklet test plot",crop:"cotton",loc:"brooklet",plant:"2025-05-08"},{id:"f4",name:"Tifton corn",crop:"corn_ga",loc:"tifton",plant:"2026-03-25"},{id:"f5",name:"Camilla soybeans",crop:"soy_ga",loc:"camilla",plant:"2026-05-20"},{id:"f6",name:"Mead corn (Nebraska)",crop:"corn_ne",loc:"mead",plant:"2026-05-01"},{id:"f7",name:"York soybeans",crop:"soy_ne",loc:"york",plant:"2026-05-08"},{id:"f8",name:"Holdrege sorghum",crop:"sorghum_ne",loc:"holdrege",plant:"2026-05-20"}];
+const SAMPLE=[{id:"f1",name:"North pivot",crop:"peanut",loc:"tifton",plant:"2026-05-12"},{id:"f4",name:"Tifton corn",crop:"corn_ga",loc:"tifton",plant:"2026-03-25"}];
 const DEMOIDS=new Set(SAMPLE.map(x=>x.id));let SHOWDEMO=store.get("cc_demo2",0);
 const isOwn=f=>f&&!f.demo&&!DEMOIDS.has(f.id);
 function ownFields(){const a=store.get("cc_fields",[]);return(Array.isArray(a)?a:[]).filter(isOwn)}

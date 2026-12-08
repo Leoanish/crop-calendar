@@ -181,9 +181,7 @@ async function drawSync(){const sv=$("v_sync");let shared="";
 <div class="psec">Offline</div><p class="note">Crop Calendar runs inside Claude, so it needs a connection to open. Once open, everything works without signal and syncs when you're back online. For the field, install it as an app from the Claude desktop app, or add the .ics file to your phone calendar from Records.</p>`}
 /* ---- live NWS forecast (real today) ---- */
 let NWS=null;
-async function loadNws(){const L=W[M.f.loc];if(L.lat==null)return;NWS={st:"load"};drawNws();
-  try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),8000);const p=await (await fetch(`https://api.weather.gov/points/${L.lat.toFixed(4)},${L.lon.toFixed(4)}`,{signal:ctl.signal,headers:{Accept:"application/geo+json"}})).json();
-    const fc=await (await fetch(p.properties.forecast,{signal:ctl.signal})).json();NWS={st:"ok",loc:M.f.loc,per:fc.properties.periods.slice(0,8)}}catch(e){NWS={st:"err"}}drawNws()}
+function loadNws(){}/* replaced by a newer version further on */
 function drawNws(){const b=$("nws");if(!b)return;if(!NWS){b.innerHTML=`<button class="btn sm" id="nwsgo">Load the live NWS forecast</button><p class="note">The real forecast for today at ${esc(W[M.f.loc].name)}, with wind for spray decisions. The calendar's demo date stays as is.</p>`;return}
   if(NWS.st=="load"){b.innerHTML=`<p class="note">Loading from weather.gov…</p>`;return}
   if(NWS.st=="err"){b.innerHTML=`<p class="note">The National Weather Service couldn't be reached from here. In the installed desktop app or a browser tab it may work. <button class="lnk" id="nwsgo">Try again</button></p>`;return}

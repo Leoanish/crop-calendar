@@ -8,7 +8,7 @@ const saveRes=()=>{store.set("cc_res",RES);if(typeof syncSoon=="function")syncSo
 const httpsOnly=u=>/^https:\/\/[^\s"'<>]+$/i.test(String(u||""))?String(u):"";
 const hostOf=u=>{try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return""}};
 const resKey=x=>(String(x.title||"").trim()+"|"+httpsOnly(x.url).replace(/\/$/,"")).toLowerCase();
-function resCropName(){const c=$("rcrop");return c?c.value:M.C.name}
+
 
 /* ---------- topic matching: which imported resources belong next to which job ---------- */
 function topicOfJob(j){const t=(j.t||"")+" "+(j.k||"");

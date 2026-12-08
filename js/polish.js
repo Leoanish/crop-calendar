@@ -31,11 +31,7 @@ function bestDayHtml(k){const Y=M.Y,wk=sprayWeek(k,Y,M.T),col=l=>["var(--go)","v
 <div class="spdays">${wk.days.map(x=>`<button class="spday${x.i==SPD?" on":""}${b&&x.d==b.d?" best":""}" data-spd="${x.i}" ${x.o?"":"disabled"} aria-label="${fmtw(x.d)}: ${x.o?tr(LV[x.o.lv][1]):"no data"}"><small>${x.i==0?tr("Today"):md(x.d).toLocaleDateString(LOC,{weekday:"short",timeZone:"UTC"})}</small><b>${md(x.d).getUTCDate()}</b><i style="background:${x.o?col(x.o.lv):"var(--line2)"}"></i><small class="w">${x.o&&x.o.ws!=null?Math.round(x.o.ws)+" mph":"–"}</small>${b&&x.d==b.d?`<em>★</em>`:""}</button>`).join("")}</div></div>`}
 
 /* ---------- quiz in the tools rail ---------- */
-function drawQuizTool(){const v=$("v_quiz");if(!v)return;if(!QUIZ)QUIZ=makeQuiz();const best=qz[M.f.crop],done=QUIZ.every(q=>q.pick!=null),right=QUIZ.filter(q=>q.pick==q.a).length,ans=QUIZ.filter(q=>q.pick!=null).length;
-  v.innerHTML=`<div class="mhead"><h2>${tr("Quiz")}</h2><div class="navs"><button class="btn sm" id="quiz2">${tr("New quiz")}</button></div></div><p class="note">${esc(M.C.name)}: ${tr("questions come from the same rule pack the calendar uses.")}${best?` ${tr("Best score")}: ${best.best} / ${best.n}.`:""}</p>
-<div class="qprog"><i style="width:${ans/QUIZ.length*100}%"></i></div>
-<div class="quiz qz2">${QUIZ.map((q,i)=>`<div class="qq${q.pick!=null?(q.pick==q.a?" right":" wrong"):""}"><b><span class="qn">${i+1}</span>${esc(q.q)}</b><div class="qo">${q.opts.map(o=>`<button data-qa="${i}" data-qv="${esc(o)}" class="${q.pick==null?"":o==q.a?"ok":o==q.pick?"bad":"dim"}" ${q.pick!=null?"disabled":""}>${esc(o)}</button>`).join("")}</div></div>`).join("")}</div>
-${done?`<div class="qdone"><b>${right} / ${QUIZ.length}</b><span>${right==QUIZ.length?tr("Perfect score."):right>=QUIZ.length*.7?tr("Nice work."):tr("Review the stages in Learn, then try again.")}</span><button class="btn sm pri" id="quiz2b">${tr("New quiz")}</button></div>`:""}`}
+function drawQuizTool(){}/* replaced by a newer version further on */
 
 /* ---------- field journal (replaces Records & costs) ---------- */
 let JF="all",JT="note";

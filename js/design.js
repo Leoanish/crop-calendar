@@ -126,28 +126,10 @@ async function trPack(){const C=M.C,set=new Set(),TM=TRPL(),PT=LANG=="pt";const 
 
 /* ===== v16: setup flow ===== */
 let WZ=null,QADD=null;
-const WZS=["Where","Crop","Planting","Field"];
 function wizOpen(){WZ={i:0,region:"GA",county:"",lat:null,lon:null,crop:"",plant:"",name:"",acres:"",mat:"mid",soil:""};$("wiz").hidden=false;drawWiz();setTimeout(()=>{const s=$("wiz").querySelector("select,input");if(s)s.focus()},60)}
 function wizClose(){$("wiz").hidden=true;WZ=null}
 function wzCounty(){const c=(R.counties[WZ.region]||[]).find(x=>x[0]==WZ.county);return c||null}
-function drawWiz(){const w=$("wizc");if(!w||!WZ)return;const z=WZ,rg=Object.entries(R.regions);let body="",ok=false;
-  if(z.i==0){const cs=R.counties[z.region]||[],c=wzCounty();let st="";if(c){const n=nearest(c[1],c[2]);z.loc=n.k;st=`<div class="wzst">${ico("pin",16)}<div><b>${esc(W[n.k].name)}</b> ${tr("weather station")}, ${Math.round(n.km*.621)} mi ${tr("from the county center")}<div class="note">${tr("Daily highs, lows and rain from NOAA. Heat units and stage dates come from this station.")}</div></div></div>`}
-    body=`<label>${tr("State")}<select id="wz_rg">${rg.map(([k,v])=>`<option value="${k}"${z.region==k?" selected":""}>${esc(v)}</option>`).join("")}</select></label>
-<label>${tr("County")}<select id="wz_co"><option value="">${tr("Pick your county")}</option>${cs.map(x=>`<option${z.county==x[0]?" selected":""}>${esc(x[0])}</option>`).join("")}</select></label>${st}`;ok=!!c}
-  else if(z.i==1){const ks=Object.keys(R.crops).filter(k=>R.crops[k].region==z.region);if(!z.crop||!ks.includes(z.crop))z.crop=ks[0];
-    body=`<div class="wzcrops">${ks.map(k=>{const C=R.crops[k];return`<button type="button" class="wzcrop${z.crop==k?" on":""}" data-wzcrop="${k}" aria-pressed="${z.crop==k}">${plantSvg(C.base,"bloom",.7,56)}<b>${esc(C.name)}</b><small>${C.stages.filter(s=>!s.end).length} ${tr("stages")} · ${C.jobs.length} ${tr("jobs")} · ${esc(C.heat.unit)}</small></button>`}).join("")}</div>`;ok=!!z.crop}
-  else if(z.i==2){const C=R.crops[z.crop],y=Object.keys(W[z.loc].yrs).sort().at(-1);if(!z.plant)z.plant=y+"-"+C.plant.default;
-    const ys=Object.keys(W[z.loc].yrs).sort().reverse();
-    body=`<p class="note">${tr("Recommended window")}: <b>${esc(C.plant.from.replace("-","/"))} – ${esc(C.plant.to.replace("-","/"))}</b> (${esc(C.plant.label)}). ${srcLink(C.plant.src)}</p>
-<label>${tr("Planting date")}<input type="date" id="wz_pl" value="${esc(z.plant)}" min="${ys.at(-1)}-03-01" max="${ys[0]}-07-15"></label>
-<label>${tr("Variety maturity")}<select id="wz_mat">${Object.entries(MAT).map(([k,v])=>`<option value="${k}"${z.mat==k?" selected":""}>${esc(tr(v.l))}</option>`).join("")}</select></label>
-${(()=>{const p=fromIso(z.plant),a=doy(C.plant.from),b=doy(C.plant.to);return validPlant(z.plant)?(p<a||p>b?`<p class="warn">${tr("That date is outside the recommended window. The calendar still works; expect more risk.")}</p>`:`<p class="ok">${tr("Inside the recommended window.")}</p>`):`<p class="warn">${tr("Pick a date from March to July in a year with weather records.")}</p>`})()}`;ok=validPlant(z.plant)}
-  else{const C=R.crops[z.crop];if(!z.name)z.name=`${z.county} ${C.name.replace(/\s*\(.*\)/,"").toLowerCase()}`;if(!z.soil)z.soil=z.region=="GA"?"lsand":"sitloam";
-    body=`<label>${tr("Field name")}<input id="wz_nm" maxlength="40" value="${esc(z.name)}"></label><div class="two"><label>${tr("Acres")}<input id="wz_ac" type="number" min="0" step="0.1" value="${esc(z.acres)}" placeholder="${tr("Optional")}"></label><label>${tr("Soil texture")}<select id="wz_so">${Object.entries(SOILS).map(([k,v])=>`<option value="${k}"${z.soil==k?" selected":""}>${esc(tr(v[0]))}</option>`).join("")}</select></label></div>
-<p class="note">${tr("Soil sets how much water the root zone holds for the irrigation estimate (FAO-56 Table 19). Check yours on Web Soil Survey.")} <a href="https://websoilsurvey.nrcs.usda.gov/app/">Web Soil Survey</a></p>
-<div class="wzsum">${plantSvg(C.base,"bloom",.8,64)}<div><b>${esc(C.name)}</b><div class="note">${esc(z.county)} ${tr("County")} · ${esc(W[z.loc].name)} ${tr("station")} · ${tr("planted")} ${esc(z.plant)}</div></div></div>`;ok=true}
-  w.innerHTML=`<div class="wzh"><h3>${tr("Set up a field")}</h3><button class="x" data-wz="x" aria-label="${tr("Close")}">×</button></div><ol class="wzsteps">${WZS.map((s,i)=>`<li class="${i<z.i?"done":i==z.i?"on":""}">${tr(s)}</li>`).join("")}</ol><div class="form wzb">${body}</div>
-<div class="wzf">${z.i?`<button class="btn" data-wz="back">${tr("Back")}</button>`:`<button class="lnk" data-wz="quick">${tr("Use the quick form instead")}</button>`}<span style="flex:1"></span><button class="btn pri" data-wz="${z.i==3?"make":"next"}" ${ok?"":"disabled"}>${z.i==3?tr("Build my calendar"):tr("Next")}</button></div>`}
+function drawWiz(){}/* replaced by a newer version further on */
 function wizMake(){const z=WZ,id="f"+Date.now(),c=wzCounty();if(!fields.some(isOwn)){SHOWDEMO=0;store.set("cc_demo2",0);fields=fields.filter(isOwn)}fields.push({id,name:(z.name||"My field").trim().slice(0,40),crop:z.crop,loc:z.loc,plant:z.plant,acres:+z.acres||null,mat:z.mat,soil:z.soil,county:z.county,lat:c?c[1]:null,lon:c?c[2]:null});
   S.fid=id;S.t=null;S.view=fromIso(z.plant)>0?null:null;S.day=null;S.wk=null;S.pop=0;S.mode="month";wizClose();fieldOpts();go(render);store.set("cc_wiz",1)}
 function wizEvents(){const w=$("wiz");

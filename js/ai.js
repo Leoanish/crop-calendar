@@ -16,50 +16,16 @@ async function aiChat(messages){if(AI.mode=="worker"){const d=await aiPost("/cha
   const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error((d.error&&d.error.message)||("model "+r.status));AI.lastModel=AI.lmodel;return(d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content)||""}
 async function aiCheck(urls){if(AI.mode!="worker")return{};try{return(await aiPost("/check",{urls},30000)).status||{}}catch(e){return{}}}
 function aiJson(t){t=String(t||"").replace(/^```(?:json)?|```$/gm,"");try{return JSON.parse(t)}catch(e){}const a=t.indexOf("{"),b=t.lastIndexOf("}");if(a>=0&&b>a){try{return JSON.parse(t.slice(a,b+1))}catch(e){}}return null}
-const TOPQ={planting:"planting date seeding rate",fertility:"fertilizer nitrogen recommendations",weeds:"weed control herbicide",pests:"insect management scouting",diseases:"disease management fungicide",irrigation:"irrigation scheduling",harvest:"harvest timing",budgets:"enterprise budget",programs:"extension office program"};
 
 /* Groq path: the worker's /find lets gpt-oss browse the web itself (Groq's built-in browser_search), so no search key is needed.
    Falls back to search + pick when the worker has no Groq key (404/501). */
-async function aiGroqFind(crop,state,county,T){
-  RESQ={st:"load",crop,state,county,tops:T,items:[],live:1,step:tr("Browsing the web with Groq…")};drawRes();
-  let d;if(AI.mode=="key")d=await groqDirect(crop,state,county,T);else try{d=await aiPost("/find",{crop,state,county,topics:T},120000)}catch(e){if(/HTTP 40[45]|HTTP 501|not found|not configured|GROQ_(API_)?KEY/i.test(String(e.message)))return false;throw e}
-  const res=(d.items||[]).map((x,n)=>{const u=httpsOnly(x.url);if(!u)return null;const code=+x.code||0;return{id:"g"+Date.now()+n,title:String(x.title||hostOf(u)).slice(0,160),org:String(x.org||hostOf(u)).slice(0,90),url:u,kind:RKIND[x.kind]?x.kind:"guide",topic:RTOP.some(t=>t[0]==x.topic)?x.topic:"programs",why:String(x.why||"").slice(0,260),sure:code>=200&&code<400?"high":"medium",code,sel:false}}).filter(x=>x&&!(x.code==404||x.code==410));
-  RESQ={...RESQ,st:res.length?"ok":"none",items:res,model:String(d.model||"gpt-oss").replace("openai/","")+" · Groq "+tr("browser search")+(d.cached?" · "+tr("cached"):""),checked:AI.mode!="key"};drawRes();return true}
+
 /* "Own Groq key" mode, as in the Cotton x ENSO Explorer: the key stays in this browser and is sent only to api.groq.com.
    Links can't be checked from the page (other sites block it), so they are marked "check link". */
 const GTOP=["planting","fertility","weeds","pests","diseases","irrigation","harvest","budgets","programs"],GKIND=["guide","factsheet","tool","program","contact","budget","video","data"];
-async function groqDirect(crop,state,county,T){
-  const models=[AI.gmodel||"openai/gpt-oss-120b",...["openai/gpt-oss-120b","openai/gpt-oss-20b"].filter(m=>m!=(AI.gmodel||"openai/gpt-oss-120b"))];let last="";
-  for(const model of models){
-    const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+AI.key},signal:AbortSignal.timeout(120000),body:JSON.stringify({model,temperature:.2,reasoning_effort:"low",max_completion_tokens:3500,tools:[{type:"browser_search"}],tool_choice:"required",messages:[
-      {role:"system",content:"You research free, public agricultural resources for farmers and agriculture students. Use browser search to find real pages, open them to confirm what they are, and only list pages you actually saw. Prefer land-grant university Extension (the state's own first, then county offices and neighbouring states), USDA (NRCS, ARS, NASS, FSA, RMA), state departments of agriculture and commodity boards. Skip shops, ads, news, forums and social media. Reply with JSON only, no other text."},
-      {role:"user",content:`Find up to 12 resources for growing ${crop} in ${county?county+" County, ":""}${state}, USA. Topics: ${T.join(", ")}.\nReturn {"items":[{"title":"","org":"","url":"https://...","kind":"${GKIND.join("|")}","topic":"${GTOP.join("|")}","why":"one sentence on how it helps"}]}`}]})});
-    const d=await r.json().catch(()=>({}));
-    if(r.ok){const c=d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content;const o=aiJson(String(c||"").replace(/【[^】]*】/g,""));return{items:(o&&Array.isArray(o.items)?o.items:[]).slice(0,16),model}}
-    const m=(d.error&&d.error.message)||"";if(r.status==401)throw new Error(tr("Groq rejected the key."));
-    if(r.status==429||r.status==413||r.status>=500){last=m;continue}throw new Error("Groq "+r.status+" "+m.slice(0,140))}
-  throw new Error(tr("Groq is busy right now. Wait a minute or pick fewer topics.")+(last?" ("+last.slice(0,80)+")":""))}
 
-async function aiFindResources(crop,state,county,tops){
-  if(AI.mode=="worker"||AI.mode=="key"){const T0=(tops.length?tops:["planting","fertility","weeds","pests","diseases","harvest"]).slice(0,6);try{if(await aiGroqFind(crop,state,county,T0))return}catch(e){RESQ={...RESQ,st:"err",msg:String(e.message||e).slice(0,160)};drawRes();return}}
-  const T=(tops.length?tops:["planting","fertility","weeds","pests","diseases","harvest"]).slice(0,6);
-  const qs=[`${crop} production guide ${state} extension`,...T.map(t=>`${crop} ${TOPQ[t]||t} ${state} extension`)];if(county)qs.push(`${county} County ${state} extension office ${crop}`);
-  RESQ={st:"load",crop,state,county,tops,items:[],live:1,step:tr("Searching the web…")};drawRes();
-  try{const got=[];const seen=new Set();
-    const rs=await Promise.allSettled(qs.map(aiSearch));let fails=0;
-    rs.forEach(r=>{if(r.status!="fulfilled"){fails++;return}r.value.forEach(x=>{const u=httpsOnly(x.url)||(/^http:\/\//.test(x.url)?x.url:"");const k=u.replace(/[#?].*$/,"").replace(/\/$/,"");if(!u||seen.has(k))return;seen.add(k);got.push({title:String(x.title||"").slice(0,200),url:u,snippet:String(x.snippet||"").slice(0,300)})})});
-    if(!got.length){RESQ={...RESQ,st:fails?"err":"none",msg:fails?tr("The search service didn't answer. Check the search settings."):""};drawRes();return}
-    const L=got.slice(0,40);RESQ.step=tr("Reading results with")+" "+aiName()+"…";drawRes();
-    const sys=`You pick trustworthy, useful resources for a farmer or agriculture student. You may ONLY choose from the numbered search results given. Never invent a result. Prefer land-grant university Extension, USDA and state agencies, commodity boards. Skip ads, shops, news, forums, social media and pages unrelated to growing ${crop} in or near ${state}. Answer with JSON only.`;
-    const usr=`Crop: ${crop}\nPlace: ${county?county+" County, ":""}${state}, USA\nTopics: ${T.join(", ")}\n\nSearch results:\n${L.map((x,i)=>`[${i}] ${x.title}\n${x.url}\n${x.snippet}`).join("\n\n")}\n\nChoose up to 12. Return {"items":[{"i":<result number>,"title":"short clean title","org":"publisher","kind":"guide|factsheet|tool|program|contact|budget|video|data","topic":"${RTOP.map(t=>t[0]).join("|")}","why":"one sentence on how it helps"}]}`;
-    const out=aiJson(await aiChat([{role:"system",content:sys},{role:"user",content:usr}]));
-    let items=(out&&Array.isArray(out.items)?out.items:[]).filter(x=>x&&Number.isInteger(+x.i)&&L[+x.i]);const used=new Set();items=items.filter(x=>!used.has(+x.i)&&used.add(+x.i)).slice(0,14);
-    if(!items.length){RESQ={...RESQ,st:"none"};drawRes();return}
-    RESQ.step=tr("Checking links…");drawRes();
-    const st=await aiCheck(items.map(x=>L[+x.i].url));
-    const res=items.map((x,n)=>{const s=L[+x.i],code=st[s.url];return{id:"q"+Date.now()+n,title:String(x.title||s.title).slice(0,160),org:String(x.org||hostOf(s.url)).slice(0,90),url:s.url,kind:RKIND[x.kind]?x.kind:"guide",topic:RTOP.some(t=>t[0]==x.topic)?x.topic:"programs",why:String(x.why||s.snippet).slice(0,260),sure:code>=200&&code<400?"high":"medium",code,sel:false}}).filter(x=>!(x.code==404||x.code==410));
-    RESQ={...RESQ,st:res.length?"ok":"none",items:res,model:AI.lastModel||aiName(),checked:AI.mode=="worker"};drawRes()}
-  catch(e){RESQ={...RESQ,st:"err",msg:String(e.message||e).slice(0,160)};drawRes()}}
+
+function aiFindResources(){}/* replaced by a newer version further on */
 
 /* settings card, and the live-search wording, inside the Resources view */
 const _drawRes0=drawRes;
