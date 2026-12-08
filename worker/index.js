@@ -27,6 +27,7 @@ const cors = (env, origin) => ({
   "access-control-max-age": "86400", vary: "Origin",
 });
 const groqKey = env => env.GROQ_API_KEY || env.GROQ_KEY || "";
+const cbKey = env => env.CEREBRAS_API_KEY || env.Cerebras_api_key || env.cerebras_api_key || env.CEREBRAS_KEY || "";
 const MODELS = env => (env.MODELS || env.GROQ_MODEL || "openai/gpt-oss-120b,openai/gpt-oss-20b").split(",").map(s => s.trim()).filter(Boolean);
 const norm = o => String(o || "").trim().toLowerCase().replace(/\/+$/, "");
 const allowed = (env, o) => (env.ALLOW_LOCALHOST === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) || (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "https://leoanish.github.io").split(",").map(s => s.trim()).filter(Boolean).map(norm).some(a => a === norm(o) || (a.endsWith("*") && norm(o).startsWith(a.slice(0, -1))));
@@ -115,7 +116,7 @@ function salvage(d) { const g = d && d.error && d.error.failed_generation; if (!
 async function groq(env, body, prefer) {
   // tries MODELS in order (prefer first, if it is one of them); a model known to be at its limit is skipped without a call
   // Cerebras (free: about 30,000 tokens a minute and 1 million a day, very fast) goes first when its key is set; Groq is the backup
-  let models = MODELS(env); if (env.CEREBRAS_API_KEY) models = ["cerebras/gpt-oss-120b", ...models];
+  let models = MODELS(env); if (cbKey(env)) models = ["cerebras/gpt-oss-120b", ...models];
   if (prefer && models.includes(prefer)) models = [prefer, ...models.filter(m => m !== prefer)];
   if (body.tools) models = models.filter(m => m.startsWith("openai/gpt-oss")); // only gpt-oss has browser_search
   if (!models.length) models = ["openai/gpt-oss-120b"];
@@ -132,7 +133,7 @@ async function groq(env, body, prefer) {
       if (/gpt-oss/.test(model)) payload.reasoning_effort = "low"; else delete payload.reasoning_effort;
       let r;
       try { r = await fetch(cb ? "https://api.cerebras.ai/v1/chat/completions" : "https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + (cb ? env.CEREBRAS_API_KEY : groqKey(env)) }, body: JSON.stringify(payload),
+        method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + (cb ? cbKey(env) : groqKey(env)) }, body: JSON.stringify(payload),
       }); } catch (e) { if (cb) { gone.add(model); continue; } throw e; }
       const d = await r.json().catch(() => ({}));
       const note = rlNote(model, r, need); if (note) await rlSet(model, note);
@@ -331,7 +332,7 @@ export default {
     { const m = /^\/ics\/([a-z0-9]{20,40})\.ics$/.exec(new URL(req.url).pathname);
       if (m && req.method === "GET") { const v = env.CACHE ? await env.CACHE.get("ics:" + m[1]) : null;
         return new Response(v || "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Crop Calendar//EN\r\nX-WR-CALNAME:Crop Calendar\r\nEND:VCALENDAR\r\n", { status: v ? 200 : 404, headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "max-age=1800", "access-control-allow-origin": "*" } }); } }
-    if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), cerebras: !!env.CEREBRAS_API_KEY, users: !!env.CACHE, research: !!(env.TAVILY_API_KEY || env.EXA_API_KEY || env.BRAVE_KEY), searchBackup: [env.EXA_API_KEY && "exa", env.BRAVE_KEY && "brave"].filter(Boolean), find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
+    if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), cerebras: !!cbKey(env), users: !!env.CACHE, research: !!(env.TAVILY_API_KEY || env.EXA_API_KEY || env.BRAVE_KEY), searchBackup: [env.EXA_API_KEY && "exa", env.BRAVE_KEY && "brave"].filter(Boolean), find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
     if (!allowed(env, origin)) return J({ error: `This worker doesn't allow ${origin || "this page"}. Add it to ALLOWED_ORIGINS in worker/wrangler.toml.` }, 403, h);
     if (env.LIMITER) {
       const { success } = await env.LIMITER.limit({ key: req.headers.get("CF-Connecting-IP") || "anon" });
