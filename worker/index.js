@@ -15,6 +15,7 @@
      CACHE            optional KV namespace; /find answers are kept 7 days so repeat searches cost nothing
      BRAVE_KEY / SEARXNG_URL / LLM_BASE / LLM_KEY   optional, only for the older search + pick path without Groq
    POST /groq {messages, browse?, json?, max_tokens?} -> {text, model}   (used by the calendar: building crop calendars and finding sources)
+   /research {crop, place, quick} -> {items:[{title,url,org,text}]}   (Tavily search with page extracts; needs TAVILY_API_KEY)
    /user/check|create|load|save {id, data?}  and  /cache/get|put {key, pack?}   (need the CACHE KV namespace)
    GET / or /health -> {ok, service, models, keyConfigured, find, search} */
 const J = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", ...h } });
@@ -211,12 +212,44 @@ async function users(env, path, b) {
   return [{ error: "not found" }, 404];
 }
 
+/* /research {crop, place, quick}: search the web with Tavily and return short, query-relevant extracts from each page
+   (PDF production guides included), so the model reads a few thousand tokens instead of browsing whole sites. */
+const SKIPD = ["amazon.com","ebay.com","facebook.com","instagram.com","pinterest.com","tiktok.com","youtube.com","reddit.com","quora.com","x.com","twitter.com","linkedin.com","alibaba.com","indiamart.com"];
+async function tavily(env, query, n) {
+  const r = await fetch("https://api.tavily.com/search", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + env.TAVILY_API_KEY },
+    body: JSON.stringify({ query: query.slice(0, 380), search_depth: "advanced", chunks_per_source: 3, max_results: n, include_answer: false, include_raw_content: false, exclude_domains: SKIPD }), signal: AbortSignal.timeout(30000) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("search " + r.status + " " + String((d.detail && (d.detail.error || d.detail)) || d.error || "").slice(0, 120));
+  return (d.results || []).filter(x => x && okUrl(x.url));
+}
+async function research(env, b) {
+  if (!env.TAVILY_API_KEY) throw new Error("research needs TAVILY_API_KEY");
+  const crop = String(b.crop || "").slice(0, 80), place = String(b.place || "").slice(0, 120), quick = !!b.quick;
+  if (!crop) throw new Error("crop is needed");
+  const key = ["rs2", crop, place, quick ? "q" : "f"].join("|").toLowerCase();
+  if (env.CACHE) { const hit = await env.CACHE.get(key, "json"); if (hit) return { ...hit, cached: true }; }
+  const Q = [
+    [`${crop} production guide ${place} growth stages days after planting`, 6],
+    [`${crop} ${place} extension planting date crop stages timing management calendar`, 5],
+  ];
+  if (!quick) Q.push([`${crop} diseases management ${place} extension fungicide timing`, 4], [`${crop} insect pests scouting thresholds ${place} extension`, 4], [`${crop} fertilizer irrigation weed control ${place} extension guide`, 4]);
+  const got = await Promise.allSettled(Q.map(([q, n]) => tavily(env, q, n)));
+  const seen = new Set(), items = [];
+  got.forEach((g, i) => { if (g.status !== "fulfilled") return; for (const x of g.value) { const k = x.url.replace(/[#?].*$/, "").replace(/\/$/, "").toLowerCase(); if (seen.has(k)) continue; seen.add(k);
+    items.push({ title: String(x.title || "").slice(0, 180), url: x.url, org: new URL(x.url).hostname.replace(/^www\./, ""), text: String(x.content || "").replace(/\s+/g, " ").slice(0, quick ? 1400 : 1800), score: +x.score || 0, q: i }); } });
+  const errs = got.filter(g => g.status === "rejected").map(g => String(g.reason && g.reason.message || g.reason));
+  if (!items.length && errs.length) throw new Error(errs[0]);
+  const res = { items: items.slice(0, quick ? 10 : 22) };
+  if (env.CACHE && items.length) await env.CACHE.put(key, JSON.stringify(res), { expirationTtl: 30 * 86400 });
+  return res;
+}
+
 export default {
   async fetch(req, env) {
     const origin = req.headers.get("origin") || "";
     const h = cors(env, origin);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
-    if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), users: !!env.CACHE, find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
+    if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), users: !!env.CACHE, research: !!env.TAVILY_API_KEY, find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
     if (!allowed(env, origin)) return J({ error: `This worker doesn't allow ${origin || "this page"}. Add it to ALLOWED_ORIGINS in worker/wrangler.toml.` }, 403, h);
     if (env.LIMITER) {
       const { success } = await env.LIMITER.limit({ key: req.headers.get("CF-Connecting-IP") || "anon" });
@@ -231,6 +264,7 @@ export default {
       if (path === "/chat") return J(await chat(env, body), 200, h);
       if (path === "/groq") { if (!groqKey(env)) return J({ error: "worker needs GROQ_API_KEY" }, 500, h); return J(await groqProxy(env, body), 200, h); }
       if (path.startsWith("/user/") || path.startsWith("/cache/")) { const [o, st] = await users(env, path, body); return J(o, st || 200, h); }
+      if (path === "/research") return J(await research(env, body), 200, h);
       if (path === "/find") { if (!groqKey(env)) return J({ error: "find needs GROQ_API_KEY" }, 404, h); return J(await find(env, body), 200, h); }
       return J({ error: "not found" }, 404, h);
     } catch (e) { return J({ error: String(e.message || e) }, 502, h); }
