@@ -1335,6 +1335,37 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
 .rsub{position:absolute;top:2px;bottom:2px;width:2px;margin-left:-1px;border-radius:2px;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.18);pointer-events:auto;z-index:2}
 .ci.ms.sub{font-weight:500;font-size:.92em;background:transparent!important;color:inherit;box-shadow:inset 0 0 0 1.5px var(--stc)}
 .subl{margin:4px 0}.subl li{font-size:12.5px}
+/* v31 mobile polish */
+@media (max-width:700px){
+ body.nofld .top .fpick select,body.nofld .top .fpick #editf,body.nofld .top .fpick .fdot{display:none!important}
+ body.nofld .top .fpick #addf{display:inline-flex!important}
+ body.nofld .top .fpick{background:none;border:0;box-shadow:none;padding:0}
+ .top .logo{width:auto!important;min-width:0!important;margin:0!important}
+ .top .fpick{display:flex!important;align-items:center;gap:6px;min-width:0;padding:4px 10px 4px 10px}
+ .top .fpick select{flex:1 1 auto;min-width:70px!important;width:100%!important;max-width:none!important;font-weight:600;text-overflow:ellipsis}
+ .top .fpick #editf{flex:none;font-size:12.5px}
+ .top #jumpd{grid-row:3;grid-column:1/3;justify-self:start}
+ .top .idw{grid-row:3;grid-column:3/-1;justify-self:end}
+ .idchip{max-width:150px;padding:5px 9px;font-size:12px}
+ .subnav{scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);padding-right:24px!important;gap:2px}
+ .subnav::-webkit-scrollbar{display:none}
+ .wrap,#app{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ .rail{bottom:calc(12px + env(safe-area-inset-bottom))!important}
+ .demobar.empty{flex-wrap:wrap;padding:14px}
+ .demobar.empty>div{flex:1 1 calc(100% - 40px)}
+ .demobar.empty>.btn,.demobar.empty>button{flex:1 1 100%;justify-content:center}
+ .tdset{flex-direction:column;align-items:stretch;gap:8px}
+ .tdset .btn{justify-content:center}
+ input[type=date]{min-width:9.5em}
+ .idmc{padding:18px 16px 16px;border-radius:16px}
+ .idmc h2{font-size:18px}
+ .idact{flex-direction:column-reverse;align-items:stretch}
+ .idact .btn{width:100%;justify-content:center;padding:11px}
+ .idact .lnk{align-self:center;padding:6px}
+ .idbig{font-size:22px}
+ .rhead{flex-wrap:wrap;row-gap:4px}
+ .rdet{order:5;margin-left:auto}
+}
 </style>
 </head>
 <body>
