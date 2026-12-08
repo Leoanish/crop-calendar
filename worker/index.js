@@ -214,7 +214,7 @@ async function users(env, path, b) {
 
 /* /research {crop, place, quick}: search the web with Tavily and return short, query-relevant extracts from each page
    (PDF production guides included), so the model reads a few thousand tokens instead of browsing whole sites. */
-const SKIPD = ["amazon.com","ebay.com","facebook.com","instagram.com","pinterest.com","tiktok.com","youtube.com","reddit.com","quora.com","x.com","twitter.com","linkedin.com","alibaba.com","indiamart.com"];
+const SKIPD = ["farmonaut.com","amazon.com","ebay.com","facebook.com","instagram.com","pinterest.com","tiktok.com","youtube.com","reddit.com","quora.com","x.com","twitter.com","linkedin.com","alibaba.com","indiamart.com"];
 async function tavily(env, query, n) {
   const r = await fetch("https://api.tavily.com/search", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + env.TAVILY_API_KEY },
     body: JSON.stringify({ query: query.slice(0, 380), search_depth: "advanced", chunks_per_source: 3, max_results: n, include_answer: false, include_raw_content: false, exclude_domains: SKIPD }), signal: AbortSignal.timeout(30000) });
@@ -226,7 +226,7 @@ async function research(env, b) {
   if (!env.TAVILY_API_KEY) throw new Error("research needs TAVILY_API_KEY");
   const crop = String(b.crop || "").slice(0, 80), place = String(b.place || "").slice(0, 120), quick = !!b.quick;
   if (!crop) throw new Error("crop is needed");
-  const key = ["rs2", crop, place, quick ? "q" : "f"].join("|").toLowerCase();
+  const key = ["rs3", crop, place, quick ? "q" : "f"].join("|").toLowerCase();
   if (env.CACHE) { const hit = await env.CACHE.get(key, "json"); if (hit) return { ...hit, cached: true }; }
   const Q = [
     [`${crop} production guide ${place} growth stages days after planting`, 6],
@@ -239,7 +239,13 @@ async function research(env, b) {
     items.push({ title: String(x.title || "").slice(0, 180), url: x.url, org: new URL(x.url).hostname.replace(/^www\./, ""), text: String(x.content || "").replace(/\s+/g, " ").slice(0, quick ? 1400 : 1800), score: +x.score || 0, q: i }); } });
   const errs = got.filter(g => g.status === "rejected").map(g => String(g.reason && g.reason.message || g.reason));
   if (!items.length && errs.length) throw new Error(errs[0]);
-  const res = { items: items.slice(0, quick ? 10 : 22) };
+  /* trust order: universities, extension, government, FAO/CGIAR and crop boards first; commercial blogs only fill gaps */
+  const tr = u => { const h = new URL(u).hostname; if (/\.(edu|gov|mil)(\.[a-z]{2})?$|\.ac\.[a-z]{2}$|\.gov\.[a-z]{2}$|extension|fao\.org|cgiar|irri\.org|icrisat|cimmyt|icar|ars\.usda|usda\.gov|nic\.in|\.int$/.test(h)) return 0;
+    if (/commission|council|board|association|cotton\.org|cottoninc|uga|journal|oup\.com|springer|wiley|elsevier|sciencedirect|mdpi|frontiersin|scielo/.test(h)) return 1; return 2; };
+  items.forEach(x => x.t = tr(x.url));
+  items.sort((a, b) => a.t - b.t || b.score - a.score);
+  const good = items.filter(x => x.t < 2), kept = good.length >= 4 ? [...good, ...items.filter(x => x.t === 2).slice(0, 1)] : items;
+  const res = { items: kept.slice(0, quick ? 8 : 22) };
   if (env.CACHE && items.length) await env.CACHE.put(key, JSON.stringify(res), { expirationTtl: 30 * 86400 });
   return res;
 }
