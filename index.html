@@ -1449,6 +1449,9 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
 .rpb{top:36px;height:7px}
 .rms.nx i{box-shadow:0 0 0 2px var(--solid),0 0 0 3.5px var(--stc)}
 .rms.nx small{font-weight:600;color:var(--ink2)}
+/* v40: a stage window (e.g. a risk window with a start and an end) sits as a thin strip on the bar's lower edge, not floating below */
+.rwin{top:26px;bottom:auto;height:4px;border-radius:0 0 3px 3px;opacity:1;background:repeating-linear-gradient(135deg,var(--stc) 0 4px,color-mix(in srgb,var(--stc) 45%,var(--solid)) 4px 7px);z-index:1;pointer-events:auto;cursor:help}
+.rpb.rwb{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--stc) 55%,var(--solid)) 0 3px,color-mix(in srgb,var(--stc) 25%,var(--solid)) 3px 6px)}
 </style>
 </head>
 <body>
@@ -1474,18 +1477,18 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
     <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="n_cancel">Cancel</button><button type="submit" class="btn pri">Add field</button></div>
   </form></div></div>
 
-<script src="js/core.js?v=56"></script>
-<script src="js/views.js?v=56"></script>
-<script src="js/features.js?v=56"></script>
-<script src="js/design.js?v=56"></script>
-<script src="js/tools.js?v=56"></script>
-<script src="js/polish.js?v=56"></script>
-<script src="js/plus.js?v=56"></script>
-<script src="js/res.js?v=56"></script>
-<script src="js/ai.js?v=56"></script>
-<script src="js/world.js?v=56"></script>
-<script src="js/acct.js?v=56"></script>
-<script src="js/ics.js?v=56"></script>
-<script src="js/app.js?v=56"></script>
+<script src="js/core.js?v=59"></script>
+<script src="js/views.js?v=59"></script>
+<script src="js/features.js?v=59"></script>
+<script src="js/design.js?v=59"></script>
+<script src="js/tools.js?v=59"></script>
+<script src="js/polish.js?v=59"></script>
+<script src="js/plus.js?v=59"></script>
+<script src="js/res.js?v=59"></script>
+<script src="js/ai.js?v=59"></script>
+<script src="js/world.js?v=59"></script>
+<script src="js/acct.js?v=59"></script>
+<script src="js/ics.js?v=59"></script>
+<script src="js/app.js?v=59"></script>
 </body>
 </html>
