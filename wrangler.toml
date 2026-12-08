@@ -10,7 +10,6 @@ MODELS = "openai/gpt-oss-120b,openai/gpt-oss-20b,llama-3.3-70b-versatile,meta-ll
 ALLOW_LOCALHOST = "0"
 
 # Storage for user IDs and the shared calendar cache (Cloudflare KV).
-# Create a KV namespace in the Cloudflare dashboard, then put its ID here and uncomment:
-# [[kv_namespaces]]
-# binding = "CACHE"
-# id = "paste-id-here"
+# No id: Wrangler creates the namespace on the first deploy and reuses it after that.
+[[kv_namespaces]]
+binding = "CACHE"
