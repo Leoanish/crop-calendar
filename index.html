@@ -1382,6 +1382,28 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
 .icsc{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;align-content:start;background:var(--solid)}
 .icsc .inline{display:flex;flex-wrap:wrap;gap:6px}
 .icsu{font:500 11px var(--mono);word-break:break-all;background:var(--sunk,var(--bg2));padding:6px 8px;border-radius:8px;margin:0}
+
+/* v36: season bar polish. Plain: the day each stage starts under the bar. Detailed: a hairline with milestone diamonds and two label lanes */
+.rtrack.dap{height:46px}
+.rdap{position:absolute;top:31px;transform:translateX(0);font:600 10px/12px var(--mono,ui-monospace,monospace);color:var(--ink2);white-space:nowrap;padding-left:5px;border-left:1.5px solid color-mix(in srgb,var(--ink2) 35%,transparent);pointer-events:none}
+.rdap.fut{opacity:.6}
+.rtrack.det{height:66px}
+.rtrack.det.two{height:84px}
+.rdl{position:absolute;left:0;right:0;top:39px;height:1.5px;border-radius:2px;background:color-mix(in srgb,var(--ink2) 18%,transparent)}
+.rpb{position:absolute;top:36px;height:7px;border-radius:4px;background:color-mix(in srgb,var(--stc) 45%,var(--solid));border:1px solid color-mix(in srgb,var(--stc) 70%,transparent)}
+.rpb.fut{opacity:.6}
+.rms{all:unset;position:absolute;top:34px;width:0;height:12px;cursor:pointer;z-index:auto;font:600 10.5px/14px var(--sans);color:var(--ink2);white-space:nowrap;display:block;max-width:none;transform:none;gap:0}
+.rms i{position:absolute;left:-5px;top:0;width:9px;height:9px;transform:rotate(45deg);background:var(--stc);border-radius:2px;box-shadow:0 0 0 2px var(--solid)}
+.rms.rp i{display:none}
+.rms.fut i{opacity:.5;background:color-mix(in srgb,var(--stc) 60%,var(--solid));box-shadow:0 0 0 2px var(--solid),inset 0 0 0 1.5px var(--stc)}
+.rms span{position:absolute;top:13px;left:-6px;display:block;overflow:visible;padding:0 4px;border-radius:5px;background:transparent;color:var(--ink2);max-width:none}
+.rms i{z-index:2}.rms span{z-index:3;background:var(--solid)}.rms.l1::before{z-index:1}
+.rms.l1 span{top:31px}
+.rms.l1::before{content:"";position:absolute;left:-.5px;top:10px;height:21px;border-left:1px dotted color-mix(in srgb,var(--stc) 80%,var(--ink2))}
+.rms.nol span{display:none}
+.rms:not(.fut) span{color:var(--ink)}
+.rms:hover span,.rms:focus-visible span{background:color-mix(in srgb,var(--stc) 18%,var(--solid));color:var(--ink)}
+.rms:focus-visible i{outline:2px solid var(--ink);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -1407,18 +1429,18 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
     <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="n_cancel">Cancel</button><button type="submit" class="btn pri">Add field</button></div>
   </form></div></div>
 
-<script src="js/core.js?v=45"></script>
-<script src="js/views.js?v=45"></script>
-<script src="js/features.js?v=45"></script>
-<script src="js/design.js?v=45"></script>
-<script src="js/tools.js?v=45"></script>
-<script src="js/polish.js?v=45"></script>
-<script src="js/plus.js?v=45"></script>
-<script src="js/res.js?v=45"></script>
-<script src="js/ai.js?v=45"></script>
-<script src="js/world.js?v=45"></script>
-<script src="js/acct.js?v=45"></script>
-<script src="js/ics.js?v=45"></script>
-<script src="js/app.js?v=45"></script>
+<script src="js/core.js?v=48"></script>
+<script src="js/views.js?v=48"></script>
+<script src="js/features.js?v=48"></script>
+<script src="js/design.js?v=48"></script>
+<script src="js/tools.js?v=48"></script>
+<script src="js/polish.js?v=48"></script>
+<script src="js/plus.js?v=48"></script>
+<script src="js/res.js?v=48"></script>
+<script src="js/ai.js?v=48"></script>
+<script src="js/world.js?v=48"></script>
+<script src="js/acct.js?v=48"></script>
+<script src="js/ics.js?v=48"></script>
+<script src="js/app.js?v=48"></script>
 </body>
 </html>

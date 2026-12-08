@@ -295,7 +295,34 @@ Rules: 5 to 9 main stages in time order from emergence to maturity or harvest, e
   S2.forEach((x,i)=>{if(RES.some(r=>resKey(r)==resKey(x)))return;RES.push({id:"r"+Date.now()+i,title:x.title,org:x.org,url:x.url,kind:x.kind,topic:x.topic,why:x.why,crop:k,cropName:C.name,area:L.name,at:Date.now(),src:"groq",pin:false,use:true,note:""})});saveRes();
   return k}
 /* window stages (with an end day) sit beside the main stages; the calendar needs at least 3 main stages and a main last stage */
-function fixWindows(C){if(!C||!Array.isArray(C.stages)||!C.stages.length)return;const st=C.stages;
+/* ---------- stage order: stages and milestones must follow the crop's own development order ----------
+   A model sometimes lists R6 before R2-R5, or puts milk after black layer. Each name gets a rank from its stage code
+   (V/R, BBCH, Feekes, Zadoks) or, failing that, from what the words describe; if the ranks are out of order we keep
+   the same set of days but hand them out in development order, so no timing is invented. */
+const SRK=[[/sow|seed(ing)? date|planting|planted|transplant/,0],[/germin|imbib|emerg|crack/,5],[/seedling|cotyledon|establish/,8],
+  [/open boll|boll open|bolls? opening|% open/,72],[/cutout|nawf/,68],[/squar|pinhead|match.?head/,25],[/joint|stem elong|internode|bolting/,30],[/boot/,35],
+  [/head|panicle|tassel|silk|flower|bloom|anthesis|pollinat|peg/,40],[/grain fill|seed fill|kernel|blister|milk/,60],[/dough/,65],[/dent/,70],
+  [/pod|boll|fruit set|nut fill|tuber|bulb/,50],[/matur|black layer|ripen|senesc|dry.?down/,80],[/defol|desicc|harvest aid/,85],[/harvest/,90],
+  [/tiller|leaf|vegetative|rosette|runner|vine/,15]];
+function stageRank(n){const t=String(n||"").toLowerCase();let m;
+  if((m=/\bv\s?e\b/.exec(t)))return 10;if((m=/\bvt\b/.exec(t)))return 60;if((m=/\bv\s?(\d{1,2}|n)\b/.exec(t)))return 10+(m[1]=="n"?40:+m[1]);if((m=/\br\s?([1-8])\b/.exec(t)))return 100+ +m[1];
+  if((m=/bbch\s*(\d{1,2})/.exec(t)))return +m[1]*1.3;if((m=/feekes\s*(\d{1,2}(\.\d)?)/.exec(t)))return +m[1]*9;if((m=/\b(?:zadoks|gs|z)\s?(\d{2})\b/.exec(t)))return +m[1]*1.3;
+  for(const[re,r]of SRK)if(re.test(t))return r;return null}
+function codeKind(n){const t=String(n||"").toLowerCase();return/\bv\s?(e|t|n|\d{1,2})\b|\br\s?[1-8]\b/.test(t)?"vr":/bbch/.test(t)?"bbch":/feekes/.test(t)?"fk":/\b(zadoks|gs|z)\s?\d{2}\b/.test(t)?"z":"w"}
+function orderFix(list,key){/* list sorted by day; returns true if it reassigned days. With a coded scale (V/R, BBCH…) only the coded names are reordered */
+  const kinds=[...new Set(list.map(x=>codeKind(x.n)).filter(k=>k!="w"))],use=kinds.length==1?list.filter(x=>codeKind(x.n)==kinds[0]):kinds.length?[]:list;
+  if(use.length<2)return false;const rk=use.map(x=>stageRank(x.n));if(rk.some(r=>r==null))return false;
+  const gap=kinds.length?.01:10;let bad=false;for(let i=1;i<rk.length;i++)if(rk[i]<rk[i-1]-gap)bad=true;if(!bad)return false;
+  const days=use.map(x=>x[key]).sort((a,b)=>a-b),ord=use.map((x,i)=>[x,rk[i],i]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]);
+  ord.forEach(([x],i)=>{const was=x[key];x[key]=days[i];if(x.sub&&was!=null)x.sub=x.sub.map(y=>({...y,dap:y.dap+(days[i]-was)}))});return true}
+function fixOrder(C){const st=C.stages;if(!st||st.length<2)return;const main=st.filter(x=>x.dap!=null).sort((a,b)=>a.dap-b.dap);
+  if(orderFix(main,"dap")){st.sort((a,b)=>a.dap-b.dap);st.forEach(x=>delete x.end);C.made={...(C.made||{}),reordered:1}}
+  const subs=st.flatMap(s=>(s.sub||[]).map(y=>({y,s})));if(subs.length<2)return;const arr=subs.map(o=>({n:o.y.n,dap:o.y.dap,o})).sort((a,b)=>a.dap-b.dap);
+  if(orderFix(arr,"dap")){arr.forEach(a=>a.o.y.dap=a.dap);C.made={...(C.made||{}),reordered:1}}
+  /* each milestone sits under the main stage that is running on its day */
+  const all=subs.map(o=>o.y),host=y=>[...st].sort((a,b)=>b.dap-a.dap).find(s=>s.dap<=y.dap)||st[0];
+  if(all.some(y=>!(st.find(s=>(s.sub||[]).includes(y))===host(y)))){st.forEach(s=>delete s.sub);for(const y of all){const h=host(y);(h.sub=h.sub||[]).push(y)}st.forEach(s=>s.sub&&s.sub.sort((a,b)=>a.dap-b.dap))}}
+function fixWindows(C){if(!C||!Array.isArray(C.stages)||!C.stages.length)return;const st=C.stages;try{fixOrder(C)}catch(e){}
   for(const s of st)if(s.sub){s.sub=s.sub.filter(x=>!TRANSIENT.test(x.n));if(!s.sub.length)delete s.sub}
   if(C.model=="dap-heat"){let ch=0;for(const s of st){const an=anchorOf(C.crop||C.name,s.n);if(an&&s.dap!=null&&(s.dap<an[1]||s.dap>an[2])){const was=s.dap;s.dap=an[4];if(s.sub)s.sub=s.sub.map(x=>({...x,dap:x.dap+(s.dap-was)}));s.rv=`Moved from day ${was} to day ${s.dap}: ${an[3]} normally falls between day ${an[1]}–${an[2]} after planting in extension guides.`;ch=1}}if(ch){st.sort((a,b)=>a.dap-b.dap);C.made={...(C.made||{}),fixed:1}}}delete st.at(-1).end;
   if(st.filter(x=>x.end==null).length<3)st.forEach(x=>delete x.end)}

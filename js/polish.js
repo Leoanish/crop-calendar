@@ -19,8 +19,21 @@ function drawSettings(){let m=$("setm");if(!m)return;const th=store.get("cc_them
 /* ---------- season timeline labels that fit ---------- */
 function shortStage(n){const code=(n.match(/\(([^)]+)\)/)||[])[1];if(code)return code;const t=n.replace(/^(First|Peak|Early|Late|Full|Beginning|Begin)\s+/i,"").replace(/^Maturity window (opens|closes)$/i,"Maturity");return t.length>11?t.split(/\s+/)[0]:t}
 function initials(n){const code=(n.match(/\(([^)]+)\)/)||[])[1];if(code)return code;return n.split(/\s+/).filter(w=>!/^(of|the|and)$/i.test(w)).map(w=>w[0]).join("").slice(0,3).toUpperCase()}
-function fitRibbon(){document.querySelectorAll(".rseg").forEach(b=>{const s=b.querySelector("span");if(!s||!b.clientWidth)return;const full=b.dataset.full||s.textContent;b.dataset.full=full;
+function fitRibbon(){ribLanes();document.querySelectorAll(".rseg").forEach(b=>{const s=b.querySelector("span");if(!s||!b.clientWidth)return;const full=b.dataset.full||s.textContent;b.dataset.full=full;
   const fl=tr(full);for(const t of [fl,shortStage(fl),initials(fl),""]){s.textContent=t;if(!t||s.scrollWidth<=b.clientWidth-8)break}})}
+/* lay out milestone labels in two lanes under the bar; shorten (R2 (blister) -> R2) or hide a label only when both lanes are taken */
+function ribLanes(){document.querySelectorAll(".rtrack").forEach(tk=>{const W=tk.clientWidth;if(!W)return;
+  if(tk.classList.contains("dap")){let end=-1e9;tk.querySelectorAll(".rdap").forEach((e,i)=>{e.hidden=false;const x=e.offsetLeft,w=e.offsetWidth;if(x<end+6||x+w>W+2&&i){e.hidden=true;return}end=x+w});return}
+  const ms=[...tk.querySelectorAll(".rms")].sort((a,b)=>a.offsetLeft-b.offsetLeft);let two=false;
+  const code=n=>{const m=/^([A-Z]{1,3}\s?[\dEVTN][\d.]*)\s*\(/.exec(n)||/\(([A-Z]{1,3}\s?[\dEVTN][\d.–-]*[\dETN]?)\)\s*$/.exec(n);return m?m[1]:shortStage(n)};
+  /* full names if they all fit, otherwise short codes (R2, VT…) for all, so the row reads consistently */
+  const place=short=>{const lane=[-1e9,-1e9];let hid=0;two=false;
+    for(const b of ms){const s=b.querySelector("span"),full=b.dataset.full||s.textContent;b.dataset.full=full;b.classList.remove("l1","nol");s.style.left="";const x=b.offsetLeft;let put=false;
+      for(const t of short==2?[code(full)]:short?[...new Set([full,code(full)])]:[full]){if(put)break;s.textContent=t;const w=s.offsetWidth+6,x0=Math.max(0,Math.min(x-6,W-w)),x1=x0+w;
+        for(const L of [0,1])if(x0>lane[L]+4){lane[L]=x1;if(L){b.classList.add("l1");two=true}s.style.left=(x0-x)+"px";put=true;break}}
+      if(!put){b.classList.add("nol");s.textContent=full;hid++}}return hid};
+  if(place(0)&&place(1))place(2);
+  tk.classList.toggle("two",two)})}
 let RIBRO=null;function watchRibbon(){if(!window.ResizeObserver)return;if(!RIBRO){let q=0;RIBRO=new ResizeObserver(()=>{if(q)return;q=1;requestAnimationFrame(()=>{q=0;fitRibbon()})})}document.querySelectorAll(".ribbon").forEach(r=>RIBRO.observe(r))}
 
 /* ---------- spray: rank the coming days ---------- */
