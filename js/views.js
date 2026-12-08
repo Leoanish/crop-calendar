@@ -30,7 +30,7 @@ function render(){
   if(S.view==null)S.view=monIdx(T);
   drawView();
 }
-function dayItems(d){return{jobs:M.occ.filter(o=>o.d==d),mine:M.mine.filter(t=>t.dd==d),stages:M.stages.filter(s=>s.med==d||(s.endp&&s.endp.med==d))}}
+function dayItems(d){return{jobs:M.occ.filter(o=>o.d==d),mine:M.mine.filter(t=>t.dd==d),stages:M.stages.filter(s=>s.med==d||(s.endp&&s.endp.med==d)),subs:(M.subs||[]).filter(x=>x.med==d)}}
 function drawCal(){if((S.mode||"month")=="week")drawWeek();else if((S.mode||"month")=="month")drawMonth();drawPanel();drawPop(false)}
 function drawSide(){drawPanel()}
 function drawDrawer(){}
@@ -38,7 +38,8 @@ function ribbonHtml(){const {P,T,stages}=M;const ns=stages.filter(s=>!s.endp),la
   const segs=[{n:"Planted",a:P,c:PLANT},...ns.map(s=>({n:s.n,a:s.med,c:stC(stages.indexOf(s))}))];
   const bars=segs.map((g,i)=>{const b=i<segs.length-1?segs[i+1].a:E,w=pc(b)-pc(g.a);const nw=T>=g.a&&T<b;return`<button class="rseg${nw?" now":""}${g.a>T?" fut":""}" data-goto="${g.a}" style="--stc:${g.c};${nw?`--fp:${Math.round((T-g.a+1)/Math.max(1,b-g.a)*100)}%;`:""}--rtx:${String(g.c).startsWith("#")?txtOn(g.c):"#fff"};left:${pc(g.a)}%;width:${w}%" title="${esc(g.n)} · ${fmt(g.a)}"><span>${esc(g.n)}</span></button>`}).join("");
   const win=stages.filter(s=>s.endp).map(s=>`<div class="rwin" style="--stc:${stC(stages.indexOf(s))};left:${pc(s.med)}%;width:${pc(s.endp.med)-pc(s.med)}%" title="${esc(s.n)}"></div>`).join("");
-  return`<div class="rhead">${stageArt(ns.filter(s=>s.med<=T).at(-1)||null,34)}<b>Season</b><span>${T>last.med?`${tr("Day")} ${T-P} · ${tr("season ended")} ${fmt(last.med)}`:`${tr("Day")} ${T-P} ${tr("of about")} ${last.med-P}`}</span><span class="note">${fmt(P)} – ${fmt(last.med)}</span></div><div class="rtrack" data-p="${P}" data-span="${span}" title="Drag to move through the season">${bars}${win}<div class="rneedle" style="left:${pc(T)}%" role="slider" tabindex="0" aria-label="Calendar date" aria-valuemin="0" aria-valuemax="${span}" aria-valuenow="${T-P}" aria-valuetext="${fmtw(T)}"><i></i><span class="rtip"></span></div></div>`}
+  const det=store.get("cc_detail",0),hasSub=!!(M.subs&&M.subs.length);const ticks=det&&hasSub?M.subs.map(x=>`<i class="rsub" style="left:${pc(x.med)}%" title="${esc(x.n)} · ${fmt(x.med)}"></i>`).join(""):"";
+  return`<div class="rhead">${stageArt(ns.filter(s=>s.med<=T).at(-1)||null,34)}<b>Season</b>${hasSub?`<button class="rdet${det?" on":""}" data-detail="1" aria-pressed="${!!det}" title="${tr("Show the finer sub-stages on the calendar")}">${tr("Detailed stages")}</button>`:""}<span>${T>last.med?`${tr("Day")} ${T-P} · ${tr("season ended")} ${fmt(last.med)}`:`${tr("Day")} ${T-P} ${tr("of about")} ${last.med-P}`}</span><span class="note">${fmt(P)} – ${fmt(last.med)}</span></div><div class="rtrack" data-p="${P}" data-span="${span}" title="Drag to move through the season">${bars}${win}${ticks}<div class="rneedle" style="left:${pc(T)}%" role="slider" tabindex="0" aria-label="Calendar date" aria-valuemin="0" aria-valuemax="${span}" aria-valuenow="${T-P}" aria-valuetext="${fmtw(T)}"><i></i><span class="rtip"></span></div></div>`}
 function drawView(){const m=S.mode||"month";
   document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-selected",b.dataset.mode==m));
   for(const k of VIEWS)$("v_"+k).hidden=k!=m;const mm=$("morem");if(mm){mm.open=false;mm.classList.toggle("on",["trends","records","report","learn","trials","packs","sync"].includes(m))}
@@ -49,6 +50,7 @@ const KN={apply:"Apply",spray:"Spray",scout:"Scout",harvest:"Harvest"};
 function cellItems(d){const it=dayItems(d),{P,stages}=M,a=[];
   if(d==P)a.push({p:0,h:`<span class="ci ms" style="--stc:${PLANT}">◆ Planting</span>`});
   it.stages.forEach(s=>{const k=stages.indexOf(s),end=s.endp&&s.endp.med==d&&s.med!=d;a.push({p:end?5:1,h:`<span class="ci ms${s.endp?" win":""}" style="--stc:${stC(k)}">${s.endp?"":"◆ "}${esc(end?s.n+" ends":s.n)}</span>`})});
+  if(store.get("cc_detail",0))(it.subs||[]).forEach(x=>a.push({p:1.5,h:`<span class="ci ms sub" style="--stc:${stC(x.si)}" title="${esc(x.st)}: ${esc(x.n)}">· ${esc(x.n)}</span>`}));
   it.jobs.forEach(o=>{const f=isFoc(o.j),dm=isDim(o.j);a.push({p:(o.chk?7:0)+(f?2:dm?6:4)-(o.warn?.5:0),h:`<span class="ci k-${o.j.k}${o.chk?" done":""}${f?" foc":""}${dm?" dim":""}" draggable="true" data-oid="${o.id}" title="${esc(o.j.t)}: drag to another day to move it">${esc(o.j.t)}${o.wk?" "+o.wk:""}</span>`})});
   it.mine.forEach(t=>a.push({p:t.done?8:3,h:`<span class="ci k-my${t.done?" done":""}">${esc(t.t)}</span>`}));
   return a.sort((x,y)=>x.p-y.p)}

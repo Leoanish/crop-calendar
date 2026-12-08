@@ -95,14 +95,14 @@ setTimeout(idStart,0);
 
 /* ---------- shared calendar cache ---------- */
 function cacheKey(crop,variety,loc){const L=W[loc];if(!L||L.lat==null)return null;const r=v=>(Math.round(v*2)/2).toFixed(1);
-  return["v1",String(crop).trim().toLowerCase(),String(variety||"").trim().toLowerCase(),r(L.lat),r(L.lon)].join("|")}
+  return["v2",String(crop).trim().toLowerCase(),String(variety||"").trim().toLowerCase(),r(L.lat),r(L.lon)].join("|")}
 async function cacheGet(crop,variety,loc){const key=cacheKey(crop,variety,loc);if(!key||!idOn())return null;
   try{const x=await idPost("/cache/get",{key},10000);if(!x.ok||!x.d.hit||!x.d.pack||!x.d.pack.pk||!x.d.pack.C)return null;
     const L=W[loc],k="w_"+String(crop).toLowerCase().replace(/[^a-z0-9]+/g,"").slice(0,12)+"_"+Date.now().toString(36);const C=JSON.parse(JSON.stringify(x.d.pack.C).split(x.d.pack.pk).join(k));
     if(!C.stages||!C.stages.length)return null;
     C.place=loc;C.name=`${String(C.name||crop).replace(/\s*\(.*\)$/,"")} (${L.name.split(",")[0]})`;C.made={...(C.made||{}),quick:false,cached:Date.now()};
     packs[k]=C;mergePacks();save2();return k}catch(e){return null}}
-async function cachePut(pk){const C=packs[pk];if(!C||!C.place||!C.made||C.made.quick)return;const key=cacheKey(C.crop||C.name,C.variety||"",C.place);if(!key||!idOn())return;
+async function cachePut(pk){const C=packs[pk];if(!C||!C.place||!C.made||C.made.quick||C.stages.filter(s=>leafy(s.n)).length>=2)return;const key=cacheKey(C.crop||C.name,C.variety||"",C.place);if(!key||!idOn())return;
   try{await idPost("/cache/put",{key,pack:{pk,C}},15000)}catch(e){}}
 {const _wp=wzPlan;wzPlan=async function(){const z=WZ;if(!z||!z.loc||!z.ct||!z.ct.trim())return _wp.apply(this,arguments);
   const have=Object.entries(R.crops).find(([k,C])=>C.place==z.loc&&C.crop&&C.crop.toLowerCase()==z.ct.trim().toLowerCase()&&(C.variety||"")==(z.vr||"").trim());
