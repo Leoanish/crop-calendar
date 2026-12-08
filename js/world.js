@@ -100,13 +100,13 @@ async function openAlex(crop,place,tops){const words=String(place||"").split(","
     return(d.results||[]).filter(x=>x.display_name).map(x=>{const url=httpsOnly((x.open_access&&x.open_access.oa_url)||(x.doi&&String(x.doi).replace(/^http:/,"https:"))||(x.primary_location&&x.primary_location.landing_page_url)||"");
       const jn=x.primary_location&&x.primary_location.source&&x.primary_location.source.display_name;
       return url?{title:String(x.display_name).replace(/<[^>]+>/g,"").slice(0,200),org:[jn,x.publication_year].filter(Boolean).join(" · ")||"OpenAlex",url,kind:"paper",topic:topicOfText(x.display_name)||"research",why:`${tr("Research paper")}${x.cited_by_count?` · ${tr("cited")} ${x.cited_by_count}×`:""}${x.open_access&&x.open_access.is_oa?" · "+tr("free to read"):""}`,sure:"high",code:200,year:x.publication_year}:null}).filter(Boolean)}catch(e){return[]}}
-async function browseSources(crop,place,tops){
+async function browseSources(crop,place,tops,lite){
   const T=(tops&&tops.length?tops.filter(t=>t!="research"):["planting","fertility","weeds","pests","diseases","irrigation","harvest"]).join(", ");
   const r=await gq([{role:"system",content:"You research free, public agricultural resources for farmers and agriculture students anywhere in the world. Use browser search to find real pages, open them to confirm what they are, and only list pages you actually saw. Prefer the place's own agricultural university or extension service, the national ministry or department of agriculture and its research institutes, FAO and CGIAR centres, crop boards and well-known agronomy references. Local-language pages are fine. Skip shops, ads, news, forums and social media. Reply with JSON only, no other text."},
-    {role:"user",content:`Find up to 15 resources for growing ${crop} in ${place}. First the official production guide or package of practices for this region (from the agricultural university, extension service or ministry), then crop calendars, extension articles and fact sheets for this place or the nearest region with similar climate. Topics: ${T}.\nReturn {"items":[{"title":"","org":"","url":"https://...","kind":"guide|factsheet|tool|program|contact|budget|video|data","topic":"${RTOP.map(t=>t[0]).join("|")}","why":"one sentence on how it helps"}]}`}],{browse:true,max:3000});
+    {role:"user",content:lite?`Find up to 6 resources for growing ${crop} in ${place}, in this order: the official production guide or package of practices for this region; extension articles on the crop's growth stages and their timing (days after planting); one extension page on its diseases (plant pathology); one on its insect pests (entomology). Prefer pages that give days after planting.\nReturn {"items":[{"title":"","org":"","url":"https://...","kind":"guide|factsheet|tool|program|contact|budget|video|data","topic":"${RTOP.map(t=>t[0]).join("|")}","why":"one sentence on how it helps"}]}`:`Find up to 15 resources for growing ${crop} in ${place}. First the official production guide or package of practices for this region (from the agricultural university, extension service or ministry), then crop calendars, extension articles and fact sheets for this place or the nearest region with similar climate. Topics: ${T}.\nReturn {"items":[{"title":"","org":"","url":"https://...","kind":"guide|factsheet|tool|program|contact|budget|video|data","topic":"${RTOP.map(t=>t[0]).join("|")}","why":"one sentence on how it helps"}]}`}],{browse:true,max:lite?1600:3000});
   const o=aiJson(r.text);return{model:r.model,items:(o&&Array.isArray(o.items)?o.items:[]).map(x=>({title:String(x.title||"").slice(0,180),org:String(x.org||"").slice(0,90),url:httpsOnly(x.url),kind:RKIND[x.kind]?x.kind:"guide",topic:RTOP.some(t=>t[0]==x.topic)?x.topic:(topicOfText(x.title)||"planting"),why:String(x.why||"").slice(0,260),sure:"medium"})).filter(x=>x.title&&x.url)}}
-async function researchSources(crop,place,tops,step){const notes=[];step&&step(tr("Searching papers and browsing the web…"));
-  const [pp,bw]=await Promise.allSettled([openAlex(crop,place,tops),browseSources(crop,place,tops)]);
+async function researchSources(crop,place,tops,step,lite){const notes=[];step&&step(tr("Searching papers and browsing the web…"));
+  const [pp,bw]=await Promise.allSettled([lite?Promise.all([openAlex(crop,place,["diseases"]),openAlex(crop,place,["pests"])]).then(([a,b])=>[...a.slice(0,1),...b.slice(0,1)]):openAlex(crop,place,tops),browseSources(crop,place,tops,lite)]);
   const papers=pp.status=="fulfilled"?pp.value:[];let web=[],model="";
   if(bw.status=="fulfilled"){web=bw.value.items;model=bw.value.model}else notes.push(tr("Web browsing didn't finish")+": "+String(bw.reason&&bw.reason.message||bw.reason).slice(0,160));
   let checked=false;if(web.length&&AI.mode=="worker"){step&&step(tr("Checking links…"));const st=await aiCheck(web.map(x=>x.url));if(Object.keys(st).length){checked=true;web=web.map(x=>({...x,code:st[x.url],sure:st[x.url]>=200&&st[x.url]<400?"high":"medium"})).filter(x=>!(x.code==404||x.code==410))}}
@@ -206,10 +206,10 @@ async function buildPlan(crop,variety,loc,step,opt={}){gq.step=step||null;const 
   const what=crop+(variety?` (${variety})`:"");let src={items:[],notes:[]};
   /* find sources and read timing at the same time (the timing step searches on its own), so the build is faster */
   const canBrowse=AI.mode=="worker"||AI.mode=="key";step&&step(tr("Searching guides and papers, and reading stage timing…"));
-  const [rs,tf]=await Promise.allSettled([researchSources(what,L.name,[],null),canBrowse?timingFacts(what,L.name,[]):Promise.resolve(null)]);
+  const [rs,tf]=await Promise.allSettled([researchSources(what,L.name,[],null,!!opt.quick),canBrowse?timingFacts(what,L.name,[]):Promise.resolve(null)]);
   if(rs.status=="fulfilled")src=rs.value;else src.notes.push(String(rs.reason&&rs.reason.message||rs.reason).slice(0,140));
   let facts=tf.status=="fulfilled"?tf.value:null;if(tf.status=="rejected")src.notes.push(tr("Timing lookup didn't finish")+": "+String(tf.reason&&tf.reason.message||tf.reason).slice(0,120));
-  const S2=src.items.slice(0,opt.quick?12:30);
+  const S2=src.items.slice(0,opt.quick?8:30);
   /* pages the timing step read that weren't in the list become sources too */
   if(facts){for(const f of [...facts.stages,...facts.jobs,facts.dur||{}])if(f.url&&!S2.some(x=>x.url==f.url)&&S2.length<40)S2.push({title:hostOf(f.url),org:"",url:f.url,kind:"guide",topic:"planting",why:tr("Read for stage timing")});}
   const sidx=u=>S2.findIndex(x=>x.url==u);
@@ -451,22 +451,25 @@ async function rebuildPack(pk,bg){const C=packs[pk];if(!C||!C.place||(REB&&REB.s
     RES=RES.filter(x=>x.crop!=nk);saveRes();mergePacks();save2();
     let moved=0;N.stages.forEach(s=>{const b=before.st[s.n.toLowerCase()];if(b!=null&&b!=s.dap)moved++});
     REB={pk,st:"ok",msg:`${tr("Rebuilt from")} ${N.made.nsrc} ${tr("sources")} (${tr("was")} ${before.n}). ${N.stages.length} ${tr("stages")}, ${N.jobs.length} ${tr("jobs")}${moved?`; ${moved} ${tr("stage timings changed")}`:""}.`};
-    if(bg)REFINE={pk,prev,msg:`${tr("Calendar refined with")} ${N.made.nsrc} ${tr("sources for your location")}${N.made.nsrc>before.n?` (+${N.made.nsrc-before.n})`:""}${moved?` · ${moved} ${tr(moved==1?"stage timing changed":"stage timings changed")}`:` · ${tr("timings confirmed")}`}.`};render();return true}
+    if(bg){packs[pk]=prev;prev.made={...(prev.made||{}),quick:false,fixed:0};mergePacks();save2();store.set("cc_pend",{pk,next:N,msg:null})}
+    if(bg)REFINE={pk,prev,next:N,pending:1,msg:`${tr("Calendar refined with")} ${N.made.nsrc} ${tr("sources for your location")}${N.made.nsrc>before.n?` (+${N.made.nsrc-before.n})`:""}${moved?` · ${moved} ${tr(moved==1?"stage timing changed":"stage timings changed")}`:` · ${tr("timings confirmed")}`}.`};render();return true}
   catch(e){REB={pk,st:"err",bg,msg:tr("Couldn't rebuild")+": "+String(e.message||e).slice(0,200)};if(S.mode=="srcs")drawSources();return false}}
 /* quick first build, then a deeper pass in the background that reads more sources and stage timing and updates the calendar */
 let REFINE=null;const RFTRY={};
+{const pd=store.get("cc_pend",null);if(pd&&pd.pk&&pd.next&&packs[pd.pk]){const N=pd.next,P0=packs[pd.pk];REFINE={pk:pd.pk,prev:JSON.parse(JSON.stringify(P0)),next:N,pending:1,msg:`${N.made&&N.made.nsrc||""} ${tr("sources for your location")}.`}}}
 function refineSoon(ms){clearTimeout(refineSoon.t);refineSoon.t=setTimeout(async()=>{if(REB&&REB.st=="load"){refineSoon(30000);return}
-  const pk=Object.keys(packs).find(k=>packs[k]&&packs[k].made&&(packs[k].made.quick||packs[k].made.fixed||leafBad(packs[k])||anchorBad(packs[k]))&&packs[k].place&&(RFTRY[k]||0)<3&&fields.some(f=>isOwn(f)&&f.crop==k));if(!pk)return;
+  const pk=Object.keys(packs).find(k=>!(REFINE&&REFINE.pending&&REFINE.pk==k)&&packs[k]&&packs[k].made&&(packs[k].made.quick||packs[k].made.fixed||leafBad(packs[k])||anchorBad(packs[k]))&&packs[k].place&&(RFTRY[k]||0)<3&&fields.some(f=>isOwn(f)&&f.crop==k));if(!pk)return;
   RFTRY[pk]=(RFTRY[pk]||0)+1;const ok=await rebuildPack(pk,true);refineSoon(ok?20000:180000)},ms)}
 {const _dv3=drawView;drawView=function(){_dv3.apply(this,arguments);const vm=document.querySelector(".vmain");if(!vm||!M)return;let b=$("refbar");
   const busy=REB&&REB.bg&&REB.st=="load"&&REB.pk==M.f.crop,done=REFINE&&REFINE.pk==M.f.crop;
   if(!busy&&!done){if(b)b.remove();return}
-  const h=busy?`<span class="spin"></span><span>${tr("Reading more sources for your location in the background…")}</span>`:`${ico("records",15)}<span>${esc(REFINE.msg)}</span><button class="lnk" data-refundo>${tr("Undo")}</button><button class="lnk" data-refsrc>${tr("See sources")}</button><button class="x" data-refx aria-label="${tr("Close")}">×</button>`;
+  const h=busy?`<span class="spin"></span><span>${tr("Your calendar is ready. Still reading more guides and papers for your location in the background; you can keep exploring.")}</span>`:REFINE.pending?`${ico("records",15)}<span><b>${tr("New information found.")}</b> ${esc(REFINE.msg.replace(tr("Calendar refined with"),tr("Read")))}</span><button class="btn sm pri" data-refapply>${tr("Update calendar")}</button><button class="lnk" data-refx>${tr("Not now")}</button>`:`${ico("records",15)}<span>${esc(REFINE.msg)}</span><button class="lnk" data-refundo>${tr("Undo")}</button><button class="lnk" data-refsrc>${tr("See sources")}</button><button class="x" data-refx aria-label="${tr("Close")}">×</button>`;
   if(!b){vm.insertAdjacentHTML("afterbegin",`<div id="refbar" class="refbar"></div>`);b=$("refbar")}b.innerHTML=h}}
-document.addEventListener("click",e=>{if(e.target.closest("[data-refx]")){REFINE=null;drawView()}
+document.addEventListener("click",e=>{if(e.target.closest("[data-refapply]")&&REFINE&&REFINE.next){const {pk,next}=REFINE;packs[pk]=next;mergePacks();save2();store.set("cc_pend",null);REFINE={pk,prev:REFINE.prev,msg:tr("Calendar updated with the new information.")};render();return}
+  if(e.target.closest("[data-refx]")){if(REFINE&&REFINE.pending)store.set("cc_pend",null);REFINE=null;drawView()}
   else if(e.target.closest("[data-refsrc]")){REFINE=null;S.mode="srcs";render()}
   else if(e.target.closest("[data-refundo]")&&REFINE){packs[REFINE.pk]=REFINE.prev;packs[REFINE.pk].made.quick=false;mergePacks();save2();REFINE=null;render()}});
-{const _wm=wizMake;wizMake=function(){_wm.apply(this,arguments);refineSoon(30000)}}
+{const _wm=wizMake;wizMake=function(){_wm.apply(this,arguments);refineSoon(65000)}}
 setTimeout(()=>refineSoon(20000),0);
 document.addEventListener("click",e=>{if(e.target.closest("[data-srcreload]")){const pk=packKey();if(pk)rebuildPack(pk)}});
 document.addEventListener("click",e=>{if(!M)return;const r=e.target.closest("[data-srcrm]");const pk=packKey();
