@@ -263,7 +263,7 @@ export default {
     /* phone calendar subscriptions: calendar apps fetch this with GET and no page origin */
     { const m = /^\/ics\/([a-z0-9]{20,40})\.ics$/.exec(new URL(req.url).pathname);
       if (m && req.method === "GET") { const v = env.CACHE ? await env.CACHE.get("ics:" + m[1]) : null;
-        return new Response(v || "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Crop Calendar//EN\r\nX-WR-CALNAME:Crop Calendar\r\nEND:VCALENDAR\r\n", { status: v ? 200 : 404, headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "max-age=1800" } }); } }
+        return new Response(v || "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Crop Calendar//EN\r\nX-WR-CALNAME:Crop Calendar\r\nEND:VCALENDAR\r\n", { status: v ? 200 : 404, headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "max-age=1800", "access-control-allow-origin": "*" } }); } }
     if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), users: !!env.CACHE, research: !!env.TAVILY_API_KEY, find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
     if (!allowed(env, origin)) return J({ error: `This worker doesn't allow ${origin || "this page"}. Add it to ALLOWED_ORIGINS in worker/wrangler.toml.` }, 403, h);
     if (env.LIMITER) {
