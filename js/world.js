@@ -88,6 +88,8 @@ async function gq(messages,o={}){
     throw new Error(tr("Groq is busy or the request is too big for your plan right now.")+" ("+last.slice(0,110)+")")}
   if(typeof SAMPLE_FN!="undefined"&&SAMPLE_FN&&!o.browse){const out=await SAMPLE_FN.json(messages.map(m=>m.content).join("\n\n"),{modelTier:"complex"});return{text:JSON.stringify(out),model:"Claude"}}
   throw new Error(tr("Connect Groq first: Learn → Resources → Search engine."))}
+/* one model call at a time: parallel calls (research, timing, background refine) used to hit Groq's per-minute limit together */
+{const _gq=gq;let q=Promise.resolve();gq=function(m,o){if(o&&o._again)return _gq(m,o);const p=q.then(()=>_gq(m,o));q=p.catch(()=>{});return p}}
 const gqReady=()=>(AI.mode=="worker"&&/^https:\/\//.test(AI.worker))||(AI.mode=="key"&&/^gsk_/.test(AI.key||""))||(typeof SAMPLE_FN!="undefined"&&!!SAMPLE_FN);
 
 /* ---------- finding real sources: OpenAlex papers + Groq browser search ---------- */
@@ -201,7 +203,7 @@ async function timingFacts(what,place,items){const guides=items.filter(x=>x.kind
 Return {"scale":{"name":"the growth-stage system the guides for this crop here use (e.g. BBCH, Feekes, V/R, or named stages)","leaf_based":true if that system names the main stages by leaf number,"stages":["its main stage names in order, as the guides write them"],"url":"","quote":""},"planting":"how and when it is planted here (direct sown or transplanted, and seedling age if transplanted)","duration":{"min":days from planting to harvest for short varieties,"max":days for long varieties,"url":"","quote":""},"stages":[{"n":"stage name","dap_min":number,"dap_max":number,"url":"","quote":"","converted":true|false}],"substages":[{"n":"milestone (one day, e.g. first bloom) or sub-period","of":"main growth period it falls in","dap_min":number,"dap_max":number,"url":"","quote":""}],"jobs":[{"t":"job","dap_min":number,"dap_max":number,"url":"","quote":""}]}`}];
   if(useEx){msgs[0].content=msgs[0].content.replace(/Use browser search:[^.]*\./,"Read the page extracts below: they are real text from real pages found by a web search. Use only what they say, and cite each fact with that page's URL and a short exact quote.").replace(/Search, for example,[^)]*\)\./,"");
     msgs[1].content+="\n\nPage extracts:\n"+ex.map((x,i)=>`[${i}] ${x.title} (${x.org||""}) ${x.url}\n${x.text}`).join("\n\n")}
-  const r=await gq(msgs,useEx?{json:true,max:2500}:{browse:true,max:2500});
+  const r=await gq(msgs,useEx?{json:true,max:1600}:{browse:true,max:2500});
   const o=aiJson(r.text)||{};const n=v=>{v=Math.round(+v);return isFinite(v)&&v>=0&&v<=700?v:null};
   const st=(Array.isArray(o.stages)?o.stages:[]).map(x=>({n:String(x.n||"").slice(0,60),a:n(x.dap_min),b:n(x.dap_max),url:httpsOnly(x.url),q:String(x.quote||"").slice(0,200),cv:!!x.converted})).filter(x=>x.n&&x.a!=null).map(x=>({...x,b:x.b!=null&&x.b>=x.a?x.b:x.a})).sort((x,y)=>x.a-y.a);
   const sb=(Array.isArray(o.substages)?o.substages:[]).map(x=>({n:String(x.n||"").slice(0,60),of:String(x.of||"").slice(0,60),a:n(x.dap_min),b:n(x.dap_max),url:httpsOnly(x.url),q:String(x.quote||"").slice(0,160)})).filter(x=>x.n&&x.a!=null).map(x=>({...x,b:x.b!=null&&x.b>=x.a?x.b:x.a})).sort((x,y)=>x.a-y.a);

@@ -90,48 +90,73 @@ function pickJson(t) {
   if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch {} }
   return null;
 }
+// Groq's free plan allows about 8,000 tokens a minute per model. Each answer carries x-ratelimit-* headers saying how much is
+// left and when it refills; we remember that per model (in this worker and in the edge cache, so other worker copies see it too)
+// and skip a model that is known to be out, instead of sending a request that Groq will refuse.
+const RL = new Map();
+const rlKey = m => "https://rl.internal/" + encodeURIComponent(m);
+const dur = v => { if (!v) return 0; let t = 0; const re = /([\d.]+)(ms|h|m|s)/g; let x; while ((x = re.exec(String(v)))) t += parseFloat(x[1]) * (x[2] == "h" ? 3600000 : x[2] == "m" ? 60000 : x[2] == "ms" ? 1 : 1000); return t; };
+async function rlGet(m) { const a = RL.get(m); if (a) return a; try { const r = await caches.default.match(rlKey(m)); if (r) { const v = await r.json(); RL.set(m, v); return v; } } catch (e) {} return null; }
+async function rlSet(m, v) { RL.set(m, v); try { await caches.default.put(rlKey(m), new Response(JSON.stringify(v), { headers: { "cache-control": "max-age=" + Math.max(5, Math.ceil((v.until - Date.now()) / 1000)) } })); } catch (e) {} }
+// how long until this model can take a request needing `need` tokens (0 = now)
+async function rlWait(m, need) { const v = await rlGet(m); if (!v) return 0; const now = Date.now();
+  if (v.until > now && (v.hard || v.left < need)) return { ms: v.until - now, day: !!v.day }; return 0; }
+function rlNote(m, r, need) { const h = k => r.headers.get(k);
+  const left = +h("x-ratelimit-remaining-tokens"), reset = dur(h("x-ratelimit-reset-tokens")), reqLeft = +h("x-ratelimit-remaining-requests"), reqReset = dur(h("x-ratelimit-reset-requests"));
+  if (!isFinite(left) && !isFinite(reqLeft)) return null;
+  const v = { left: isFinite(left) ? left : 1e9, until: Date.now() + Math.max(reset, 1000), hard: false };
+  if (isFinite(reqLeft) && reqLeft <= 0) { v.hard = true; v.until = Date.now() + Math.max(reqReset, 1000); }
+  return v; }
+// a JSON answer that failed Groq's check often is valid JSON with stray text around it: keep it instead of paying for a new call
+function salvage(d) { const g = d && d.error && d.error.failed_generation; if (!g) return null; const o = pickJson(g); return o ? JSON.stringify(o) : null; }
+
 async function groq(env, body, prefer) {
-  // tries MODELS in order (prefer first, if it is one of them); 429 and 5xx move on to the next model
+  // tries MODELS in order (prefer first, if it is one of them); a model known to be at its limit is skipped without a call
   let models = MODELS(env); if (prefer && models.includes(prefer)) models = [prefer, ...models.filter(m => m !== prefer)];
   if (body.tools) models = models.filter(m => m.startsWith("openai/gpt-oss")); // only gpt-oss has browser_search
   if (!models.length) models = ["openai/gpt-oss-120b"];
-  let last = "", gone = new Set(), lastWait = 0;
+  const need = Math.ceil(JSON.stringify(body.messages || "").length / 3.6) + (body.max_completion_tokens || 1500);
+  let last = "", gone = new Set(), lastWait = 0, daily = 0;
   const sleep = ms => new Promise(res => setTimeout(res, ms));
-  for (let round = 0; round < 2; round++) {
+  for (let round = 0; round < 3; round++) {
     let wait = 0;
     for (const model of models) {
       if (gone.has(model)) continue;
+      const w0 = await rlWait(model, need);
+      if (w0) { wait = wait ? Math.min(wait, w0.ms) : w0.ms; if (w0.day) daily = Math.max(daily, w0.ms); if (!last) last = "rate limit (known): " + model; continue; }
       const payload = { ...body, model }; if (model.startsWith("openai/gpt-oss")) payload.reasoning_effort = "low";
       if (!model.startsWith("openai/gpt-oss")) delete payload.reasoning_effort;
       const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + groqKey(env) }, body: JSON.stringify(payload),
       });
       const d = await r.json().catch(() => ({}));
+      const note = rlNote(model, r, need); if (note) await rlSet(model, note);
       if (r.ok) { d._model = model; return d; }
       const msg = (d.error && d.error.message) || "";
       if (r.status === 401) throw new Error("Groq rejected the key. Add GROQ_API_KEY as a Secret on the worker.");
       if (r.status === 400 && /context_length|context length|too long/i.test(msg)) { last = last || msg; continue; }
       if (r.status === 429 || r.status === 413 || r.status >= 500 || /tokens per minute|TPM|rate limit/i.test(msg)) {
-        if (!/per day|TPD/i.test(last) || /per day|TPD/i.test(msg)) last = msg || ("Groq " + r.status);
-        // Groq says how long to wait ("try again in 7.5s" or a retry-after header); remember the shortest wait
-        const m = /try again in\s+(?:(\d+)m)?([\d.]+)s/i.exec(msg), ra = +r.headers.get("retry-after");
-        const w = m ? ((+m[1] || 0) * 60 + parseFloat(m[2])) * 1000 : ra ? ra * 1000 : 8000;
-        if (r.status !== 413) wait = wait ? Math.min(wait, w) : w;
+        const isDay = /per day|TPD|requests per day|RPD/i.test(msg);
+        if (!/per day|TPD/i.test(last) || isDay) last = msg || ("Groq " + r.status);
+        // Groq says how long to wait ("try again in 7.5s", "2m3s", "1h2m") or sends retry-after; remember it for this model
+        const m = /try again in\s+(?:(\d+)h)?(?:(\d+)m(?!s))?([\d.]+)s/i.exec(msg), ra = +r.headers.get("retry-after");
+        const w = m ? ((+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + parseFloat(m[3])) * 1000 : ra ? ra * 1000 : 20000;
+        if (r.status !== 413) { await rlSet(model, { left: 0, until: Date.now() + w, hard: true, day: isDay }); wait = wait ? Math.min(wait, w) : w; if (isDay) daily = Math.max(daily, w); }
         continue;
       }
-      if (body.response_format && /json|response_format/i.test(msg)) throw new Error("json " + msg.slice(0, 160));
+      if (body.response_format && /json|response_format/i.test(msg)) { const ok = salvage(d); if (ok) return { choices: [{ message: { content: ok } }], _model: model };
+        throw new Error("json " + msg.slice(0, 160)); }
       if (r.status === 404 || /model.*(not found|does not exist|decommissioned)|not supported/i.test(msg)) { gone.add(model); if (!last) last = "no model available: " + msg; continue; }
       throw new Error("Groq " + r.status + " " + msg.slice(0, 200));
     }
-    // every model was busy: wait as long as Groq asked (up to 25 s) and try once more
+    // every model is busy: wait for the first one to refill (up to 20 s, the page shows a countdown for longer waits) and try again
     lastWait = wait;
-    if (round === 0 && wait && wait <= 25000) { await sleep(wait + 300); continue; }
+    if (round < 2 && wait && wait <= 20000) { await sleep(wait + 400); continue; }
     break;
   }
   if (/^no model available/.test(last)) throw new Error("None of the Groq models in MODELS is available (" + last.slice(20, 140) + "). Update MODELS in wrangler.toml.");
-  if (/per day|TPD/i.test(last)) { const m = /try again in\s+(?:(\d+)h)?(?:(\d+)m)?([\d.]+)s/i.exec(last), sec = m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + parseFloat(m[3]) : 0;
-    throw new Error("Groq's free daily allowance (tokens per day) is used up (retry in " + Math.ceil(sec || 3600) + "s)"); }
-  throw new Error("Groq's free plan is at its per-minute limit (retry in " + Math.ceil((lastWait || 30000) / 1000) + "s; " + last.slice(0, 90) + "). Wait about a minute and try again, or move to Groq's Developer plan for higher limits.");
+  if (daily && daily >= lastWait) throw new Error("Groq's free daily allowance (tokens per day) is used up (retry in " + Math.ceil(daily / 1000) + "s)");
+  throw new Error("Groq's free plan is at its per-minute limit (retry in " + Math.ceil((lastWait || 30000) / 1000) + "s). Wait about a minute and try again, or move to Groq's Developer plan for higher limits.");
 }
 
 // /groq: the page sends the conversation; the worker adds the key, picks the model (with fallback) and returns the text.
