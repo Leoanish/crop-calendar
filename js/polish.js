@@ -30,9 +30,9 @@ function ribLanes(){document.querySelectorAll(".rtrack").forEach(tk=>{const W=tk
   const place=short=>{const lane=[-1e9,-1e9];let hid=0;two=false;
     for(const b of ms){const s=b.querySelector("span"),full=b.dataset.full||s.textContent;b.dataset.full=full;b.classList.remove("l1","nol");s.style.left="";const x=b.offsetLeft;let put=false;
       for(const t of short==2?[code(full)]:short?[...new Set([full,code(full)])]:[full]){if(put)break;s.textContent=t;const w=s.offsetWidth+6,x0=Math.max(0,Math.min(x-6,W-w)),x1=x0+w;
-        for(const L of [0,1])if(x0>lane[L]+4){lane[L]=x1;if(L){b.classList.add("l1");two=true}s.style.left=(x0-x)+"px";put=true;break}}
+        for(const L of [0])if(x0>lane[L]+4){lane[L]=x1;if(L){b.classList.add("l1");two=true}s.style.left=(x0-x)+"px";put=true;break}}
       if(!put){b.classList.add("nol");s.textContent=full;hid++}}return hid};
-  if(place(0)&&place(1))place(2);
+  {const h=[0,1,2].map(place);const best=h.indexOf(Math.min(...h));if(best!=2)place(best)}ms.forEach(b=>{if(b.classList.contains("nx")&&!b.classList.contains("nol")){const s=b.querySelector("span");s.insertAdjacentHTML("beforeend",`<small> · ${b.dataset.in}d</small>`)}});
   tk.classList.toggle("two",two)})}
 let RIBRO=null;function watchRibbon(){if(!window.ResizeObserver)return;if(!RIBRO){let q=0;RIBRO=new ResizeObserver(()=>{if(q)return;q=1;requestAnimationFrame(()=>{q=0;fitRibbon()})})}document.querySelectorAll(".ribbon").forEach(r=>RIBRO.observe(r))}
 
