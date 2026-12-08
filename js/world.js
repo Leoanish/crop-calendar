@@ -156,10 +156,20 @@ function stageRef(crop){const c=String(crop).toLowerCase();
   if(/sugar ?cane/.test(c))return"Sugarcane: Germination, Tillering, Grand growth, Maturity and ripening, Harvest.";
   if(/bean|pea|lentil|chickpea|gram|cowpea/.test(c))return"Pulses (BBCH or V/R scale where used): Emergence, Vegetative (nodes), Flowering (R1), Pod set (R3), Pod fill / seed fill (R5–R6), Physiological maturity (R7), Harvest maturity (R8).";
   return"";}
+/* sanity ranges (days after planting) for main stages of well-studied crops, wide enough for any normal variety and season.
+   They only catch clear mistakes (e.g. cotton squaring at day 15); the exact day still comes from the sources. */
+const ANCH=[
+  [/cotton/i,[[/emerg/i,4,14,"Emergence",7],[/square/i,25,48,"First square",33],[/(first|1st)\s*(flower|bloom)|^bloom|early bloom/i,50,75,"First flower",60],[/peak bloom/i,70,100,"Peak bloom",82],[/cutout|nawf/i,75,110,"Cutout",92],[/open boll/i,95,135,"First open boll",115],[/defoliat/i,115,170,"Defoliation",140]]],
+  [/maize|corn/i,[[/\bve\b|emerg/i,4,14,"VE",8],[/\bv6\b/i,18,40,"V6",28],[/\bvt\b|tassel/i,45,80,"VT",60],[/\br1\b|silk/i,48,85,"R1",64],[/\br6\b|black layer|physiological maturity/i,90,150,"R6",120]]],
+  [/peanut|groundnut/i,[[/\bve\b|emerg/i,5,16,"VE",10],[/\br1\b|beginning bloom|first (flower|bloom)/i,22,45,"R1",32],[/\br3\b|beginning pod/i,40,70,"R3",55],[/\br7\b|\br8\b|harvest maturity|beginning maturity/i,100,170,"R7–R8",135]]],
+  [/soy/i,[[/\bve\b|emerg/i,4,14,"VE",8],[/\br1\b|beginning bloom/i,20,70,"R1",45],[/\br8\b|full maturity/i,85,160,"R8",125]]],
+];
+function anchorOf(crop,name){const a=ANCH.find(x=>x[0].test(crop||""));if(!a)return null;const n=String(name||"");if(/pinhead|matchhead|candle/i.test(n)&&/cotton/i.test(crop))return a[1].find(x=>x[3]=="First square");return a[1].find(x=>x[0].test(n))||null}
 /* does this crop's standard scale name its main stages by leaf number? true / false, or null when we don't know and the sources decide */
 const REFLEAF=c=>/sorghum/i.test(c||"")?true:(stageRef(c)?false:null);
 const leafOk=(crop,scale)=>{const r=REFLEAF(crop);return r===true||(r===null&&!!(scale&&scale.leaf))};
 const leafBad=C=>!!C&&!leafOk(C.crop||C.name,C.scale)&&(C.stages||[]).filter(s=>leafy(s.n)).length>=2;
+const anchorBad=C=>!!C&&(C.stages||[]).some(s=>{const an=anchorOf(C.crop||C.name,s.n);return an&&(s.dap<an[1]||s.dap>an[2])&&!/^Moved from/.test(s.rv||"")});
 function stagingText(what,scale){const ref=stageRef(what);
   if(scale&&scale.names&&scale.names.length>=3)return`${scale.name||"Growth stages"} as used by the guides for this region: ${scale.names.join(", ")}.${ref?" Reference: "+ref:""}`;
   return ref||"Not known in advance: identify the growth-stage system that production guides and extension services use for this crop in this region (BBCH, a crop-specific scale, or named stages), use its main stage names, and report it in \"scale\".";}
@@ -179,6 +189,7 @@ Return {"scale":{"name":"the growth-stage system the guides for this crop here u
 /* problems with a draft calendar's timing, in words the model can fix */
 function timingProblems(stages,facts,crop,scale){const out=[];if(stages.length<4)out.push("Give at least 4 stages.");
   if(!leafOk(crop,scale)){const lf=stages.filter(s=>leafy(s.n));if(lf.length>=2)out.push(`The main stages ${lf.map(s=>'"'+s.n+'"').join(", ")} are leaf counts, but this crop's guides name its stages by development events (${(scale&&scale.names&&scale.names.join(", "))||stageRef(crop||"").split(":").slice(1).join(":").split(".")[0].trim()||"its standard scale"}). Use those names; put leaf counts, if useful, as sub-stages.`)}
+  for(const st of stages){const an=anchorOf(crop,st.n);if(an&&(st.dap<an[1]||st.dap>an[2]))out.push(`"${st.n}" is at day ${st.dap}, but in extension guides ${an[3]} for this crop normally falls between day ${an[1]} and day ${an[2]} after planting. Re-check the sources and correct it.`)}
   /* score the draft's names against the scale the guides use: most main stages should be on it */
   const nm=scale&&scale.names&&scale.names.length>=4?scale.names.map(x=>x.toLowerCase()):null;
   if(nm){const key=x=>x.toLowerCase().replace(/\(.*?\)/g,"").replace(/[^a-z0-9 ]/g," ").trim(),hit=stages.filter(s=>{const a=key(s.n);return a&&nm.some(b=>{b=key(b);return b&&(a.includes(b)||b.includes(a))})});
@@ -193,7 +204,7 @@ async function buildPlan(crop,variety,loc,step,opt={}){const L=W[loc];if(!L)thro
   const what=crop+(variety?` (${variety})`:"");let src={items:[],notes:[]};
   /* find sources and read timing at the same time (the timing step searches on its own), so the build is faster */
   const canBrowse=AI.mode=="worker"||AI.mode=="key";step&&step(tr("Searching guides and papers, and reading stage timing…"));
-  const [rs,tf]=await Promise.allSettled([researchSources(what,L.name,[],null),canBrowse&&!opt.quick?timingFacts(what,L.name,[]):Promise.resolve(null)]);
+  const [rs,tf]=await Promise.allSettled([researchSources(what,L.name,[],null),canBrowse?timingFacts(what,L.name,[]):Promise.resolve(null)]);
   if(rs.status=="fulfilled")src=rs.value;else src.notes.push(String(rs.reason&&rs.reason.message||rs.reason).slice(0,140));
   let facts=tf.status=="fulfilled"?tf.value:null;if(tf.status=="rejected")src.notes.push(tr("Timing lookup didn't finish")+": "+String(tf.reason&&tf.reason.message||tf.reason).slice(0,120));
   const S2=src.items.slice(0,opt.quick?12:30);
@@ -219,7 +230,10 @@ Rules: 6 to 11 main stages in time order from emergence to maturity or harvest, 
     const sub=(Array.isArray(s.sub)?s.sub:[]).filter(x=>x&&x.n&&num(x.dap,0,700)!=null).map(x=>({n:String(x.n).slice(0,50),dap:num(x.dap,1,700),d:String(x.d||"").slice(0,200)})).slice(0,5);if(sub.length)st.sub=sub;return st}).sort((a,b)=>a.dap-b.dap);
   /* keep each sub-stage between its stage and the next one */
   stages.forEach((st,i)=>{if(!st.sub)return;const nx=stages.slice(i+1).find(x=>!x.end)||null,hi=nx?nx.dap-1:st.dap+60;st.sub=st.sub.filter(x=>x.dap>=st.dap&&x.dap<=hi&&x.n.toLowerCase()!=st.n.toLowerCase()).sort((a,b)=>a.dap-b.dap);if(!st.sub.length)delete st.sub});
-  const seenN=new Set();stages=stages.filter(s=>!seenN.has(s.n)&&seenN.add(s.n));if(stages.length<3)throw new Error(tr("The model gave too few stages. Try again."));
+  const seenN=new Set();stages=stages.filter(s=>!seenN.has(s.n)&&seenN.add(s.n));
+  /* last guard: a main stage still outside the normal range for this crop is moved to the nearest edge of that range, and says so */
+  for(const st of stages){const an=anchorOf(crop,st.n);if(an&&(st.dap<an[1]||st.dap>an[2])){const was=st.dap,fm=facts&&facts.stages.find(f=>anchorOf(crop,f.n)===an&&(f.a+f.b)/2>=an[1]&&(f.a+f.b)/2<=an[2]);st.dap=fm?Math.round((fm.a+fm.b)/2):an[4];if(st.sub)st.sub=st.sub.map(x=>({...x,dap:x.dap+(st.dap-was)}));st.rv=`${tr("Moved from day")} ${was} ${tr("to day")} ${st.dap}: ${an[3]} ${tr("normally falls between day")} ${an[1]}–${an[2]} ${tr("after planting in extension guides")}${fm?" ("+tr("day from the sources")+")":""}.`}}
+  stages.sort((a,b)=>a.dap-b.dap);if(stages.length<3)throw new Error(tr("The model gave too few stages. Try again."));
   const KS=["spray","scout","apply","harvest"];
   const jobs=o.jobs.filter(j=>j&&j.t).map(j=>{const jb={t:String(j.t).slice(0,60),k:KS.includes(j.k)?j.k:"scout",d:String(j.d||"").slice(0,400),src:sref(j)};if(j.q&&jb.src!=sk)jb.q=String(j.q).slice(0,220);if(j.why)jb.why=String(j.why).slice(0,220);
     if(Array.isArray(j.dap)){const a=num(j.dap[0],0,700),b=num(j.dap[1],0,700);if(a==null)return null;jb.dap=b!=null&&b>a?[a,b]:a}else{const a=num(j.dap,0,700);if(a==null)return null;jb.dap=a}
@@ -439,7 +453,7 @@ async function rebuildPack(pk,bg){const C=packs[pk];if(!C||!C.place||(REB&&REB.s
 /* quick first build, then a deeper pass in the background that reads more sources and stage timing and updates the calendar */
 let REFINE=null;const RFTRY={};
 function refineSoon(ms){clearTimeout(refineSoon.t);refineSoon.t=setTimeout(async()=>{if(REB&&REB.st=="load"){refineSoon(30000);return}
-  const pk=Object.keys(packs).find(k=>packs[k]&&packs[k].made&&(packs[k].made.quick||leafBad(packs[k]))&&packs[k].place&&(RFTRY[k]||0)<3&&fields.some(f=>isOwn(f)&&f.crop==k));if(!pk)return;
+  const pk=Object.keys(packs).find(k=>packs[k]&&packs[k].made&&(packs[k].made.quick||leafBad(packs[k])||anchorBad(packs[k]))&&packs[k].place&&(RFTRY[k]||0)<3&&fields.some(f=>isOwn(f)&&f.crop==k));if(!pk)return;
   RFTRY[pk]=(RFTRY[pk]||0)+1;const ok=await rebuildPack(pk,true);refineSoon(ok?20000:180000)},ms)}
 {const _dv3=drawView;drawView=function(){_dv3.apply(this,arguments);const vm=document.querySelector(".vmain");if(!vm||!M)return;let b=$("refbar");
   const busy=REB&&REB.bg&&REB.st=="load"&&REB.pk==M.f.crop,done=REFINE&&REFINE.pk==M.f.crop;
