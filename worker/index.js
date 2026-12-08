@@ -95,14 +95,16 @@ function pickJson(t) {
 // and skip a model that is known to be out, instead of sending a request that Groq will refuse.
 const RL = new Map();
 const rlKey = m => "https://rl.internal/" + encodeURIComponent(m);
-const dur = v => { if (!v) return 0; let t = 0; const re = /([\d.]+)(ms|h|m|s)/g; let x; while ((x = re.exec(String(v)))) t += parseFloat(x[1]) * (x[2] == "h" ? 3600000 : x[2] == "m" ? 60000 : x[2] == "ms" ? 1 : 1000); return t; };
+const dur = v => { if (!v) return 0; if (/^[\d.]+$/.test(String(v).trim())) return parseFloat(v) * 1000; let t = 0; const re = /([\d.]+)(ms|h|m|s)/g; let x; while ((x = re.exec(String(v)))) t += parseFloat(x[1]) * (x[2] == "h" ? 3600000 : x[2] == "m" ? 60000 : x[2] == "ms" ? 1 : 1000); return t; };
 async function rlGet(m) { const a = RL.get(m); if (a) return a; try { const r = await caches.default.match(rlKey(m)); if (r) { const v = await r.json(); RL.set(m, v); return v; } } catch (e) {} return null; }
 async function rlSet(m, v) { RL.set(m, v); try { await caches.default.put(rlKey(m), new Response(JSON.stringify(v), { headers: { "cache-control": "max-age=" + Math.max(5, Math.ceil((v.until - Date.now()) / 1000)) } })); } catch (e) {} }
 // how long until this model can take a request needing `need` tokens (0 = now)
 async function rlWait(m, need) { const v = await rlGet(m); if (!v) return 0; const now = Date.now();
   if (v.until > now && (v.hard || v.left < need)) return { ms: v.until - now, day: !!v.day }; return 0; }
-function rlNote(m, r, need) { const h = k => r.headers.get(k);
-  const left = +h("x-ratelimit-remaining-tokens"), reset = dur(h("x-ratelimit-reset-tokens")), reqLeft = +h("x-ratelimit-remaining-requests"), reqReset = dur(h("x-ratelimit-reset-requests"));
+function rlNote(m, r, need) { const g = k => r.headers.get(k), pick = (a, b) => g(a) != null ? g(a) : g(b), num = v => v == null || v === "" ? NaN : +v;
+  // Groq: x-ratelimit-remaining-tokens / reset-tokens ("7.5s"); Cerebras: the same names ending in -minute (reset in seconds)
+  const left = num(pick("x-ratelimit-remaining-tokens", "x-ratelimit-remaining-tokens-minute")), reset = dur(pick("x-ratelimit-reset-tokens", "x-ratelimit-reset-tokens-minute")),
+    reqLeft = num(g("x-ratelimit-remaining-requests")), reqReset = dur(g("x-ratelimit-reset-requests"));
   if (!isFinite(left) && !isFinite(reqLeft)) return null;
   const v = { left: isFinite(left) ? left : 1e9, until: Date.now() + Math.max(reset, 1000), hard: false };
   if (isFinite(reqLeft) && reqLeft <= 0) { v.hard = true; v.until = Date.now() + Math.max(reqReset, 1000); }
@@ -112,7 +114,9 @@ function salvage(d) { const g = d && d.error && d.error.failed_generation; if (!
 
 async function groq(env, body, prefer) {
   // tries MODELS in order (prefer first, if it is one of them); a model known to be at its limit is skipped without a call
-  let models = MODELS(env); if (prefer && models.includes(prefer)) models = [prefer, ...models.filter(m => m !== prefer)];
+  // Cerebras (free: about 30,000 tokens a minute and 1 million a day, very fast) goes first when its key is set; Groq is the backup
+  let models = MODELS(env); if (env.CEREBRAS_API_KEY) models = ["cerebras/gpt-oss-120b", ...models];
+  if (prefer && models.includes(prefer)) models = [prefer, ...models.filter(m => m !== prefer)];
   if (body.tools) models = models.filter(m => m.startsWith("openai/gpt-oss")); // only gpt-oss has browser_search
   if (!models.length) models = ["openai/gpt-oss-120b"];
   const need = Math.ceil(JSON.stringify(body.messages || "").length / 3.6) + (body.max_completion_tokens || 1500);
@@ -124,15 +128,17 @@ async function groq(env, body, prefer) {
       if (gone.has(model)) continue;
       const w0 = await rlWait(model, need);
       if (w0) { wait = wait ? Math.min(wait, w0.ms) : w0.ms; if (w0.day) daily = Math.max(daily, w0.ms); if (!last) last = "rate limit (known): " + model; continue; }
-      const payload = { ...body, model }; if (model.startsWith("openai/gpt-oss")) payload.reasoning_effort = "low";
-      if (!model.startsWith("openai/gpt-oss")) delete payload.reasoning_effort;
-      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + groqKey(env) }, body: JSON.stringify(payload),
-      });
+      const cb = model.startsWith("cerebras/"), payload = { ...body, model: cb ? model.slice(9) : model };
+      if (/gpt-oss/.test(model)) payload.reasoning_effort = "low"; else delete payload.reasoning_effort;
+      let r;
+      try { r = await fetch(cb ? "https://api.cerebras.ai/v1/chat/completions" : "https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + (cb ? env.CEREBRAS_API_KEY : groqKey(env)) }, body: JSON.stringify(payload),
+      }); } catch (e) { if (cb) { gone.add(model); continue; } throw e; }
       const d = await r.json().catch(() => ({}));
       const note = rlNote(model, r, need); if (note) await rlSet(model, note);
       if (r.ok) { d._model = model; return d; }
-      const msg = (d.error && d.error.message) || "";
+      const msg = (d.error && d.error.message) || d.message || "";
+      if (cb && (r.status === 401 || r.status === 403 || r.status === 404 || (r.status === 400 && !/json|response_format/i.test(msg)))) { gone.add(model); continue; } // Cerebras trouble: fall back to Groq quietly
       if (r.status === 401) throw new Error("Groq rejected the key. Add GROQ_API_KEY as a Secret on the worker.");
       if (r.status === 400 && /context_length|context length|too long/i.test(msg)) { last = last || msg; continue; }
       if (r.status === 429 || r.status === 413 || r.status >= 500 || /tokens per minute|TPM|rate limit/i.test(msg)) {
@@ -290,7 +296,7 @@ export default {
     { const m = /^\/ics\/([a-z0-9]{20,40})\.ics$/.exec(new URL(req.url).pathname);
       if (m && req.method === "GET") { const v = env.CACHE ? await env.CACHE.get("ics:" + m[1]) : null;
         return new Response(v || "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Crop Calendar//EN\r\nX-WR-CALNAME:Crop Calendar\r\nEND:VCALENDAR\r\n", { status: v ? 200 : 404, headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "max-age=1800", "access-control-allow-origin": "*" } }); } }
-    if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), users: !!env.CACHE, research: !!env.TAVILY_API_KEY, find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
+    if (req.method !== "POST") return J({ ok: true, service: "crop-calendar-worker", models: MODELS(env), keyConfigured: !!groqKey(env), cerebras: !!env.CEREBRAS_API_KEY, users: !!env.CACHE, research: !!env.TAVILY_API_KEY, find: !!groqKey(env), search: !!(env.BRAVE_KEY || env.SEARXNG_URL) }, 200, h);
     if (!allowed(env, origin)) return J({ error: `This worker doesn't allow ${origin || "this page"}. Add it to ALLOWED_ORIGINS in worker/wrangler.toml.` }, 403, h);
     if (env.LIMITER) {
       const { success } = await env.LIMITER.limit({ key: req.headers.get("CF-Connecting-IP") || "anon" });
