@@ -116,7 +116,7 @@ async function groq(env, body, prefer) {
   if (body.tools) models = models.filter(m => m.startsWith("openai/gpt-oss")); // only gpt-oss has browser_search
   if (!models.length) models = ["openai/gpt-oss-120b"];
   const need = Math.ceil(JSON.stringify(body.messages || "").length / 3.6) + (body.max_completion_tokens || 1500);
-  let last = "", gone = new Set(), lastWait = 0, daily = 0;
+  let last = "", gone = new Set(), lastWait = 0, daily = 0, jsonErr = "";
   const sleep = ms => new Promise(res => setTimeout(res, ms));
   for (let round = 0; round < 3; round++) {
     let wait = 0;
@@ -145,7 +145,7 @@ async function groq(env, body, prefer) {
         continue;
       }
       if (body.response_format && /json|response_format/i.test(msg)) { const ok = salvage(d); if (ok) return { choices: [{ message: { content: ok } }], _model: model };
-        throw new Error("json " + msg.slice(0, 160)); }
+        jsonErr = msg; gone.add(model); continue; } // give the other model a go before dropping JSON mode
       if (r.status === 404 || /model.*(not found|does not exist|decommissioned)|not supported/i.test(msg)) { gone.add(model); if (!last) last = "no model available: " + msg; continue; }
       throw new Error("Groq " + r.status + " " + msg.slice(0, 200));
     }
@@ -154,6 +154,7 @@ async function groq(env, body, prefer) {
     if (round < 2 && wait && wait <= 20000) { await sleep(wait + 400); continue; }
     break;
   }
+  if (jsonErr && models.every(m => gone.has(m))) throw new Error("json " + jsonErr.slice(0, 160));
   if (/^no model available/.test(last)) throw new Error("None of the Groq models in MODELS is available (" + last.slice(20, 140) + "). Update MODELS in wrangler.toml.");
   if (daily && daily >= lastWait) throw new Error("Groq's free daily allowance (tokens per day) is used up (retry in " + Math.ceil(daily / 1000) + "s)");
   throw new Error("Groq's free plan is at its per-minute limit (retry in " + Math.ceil((lastWait || 30000) / 1000) + "s). Wait about a minute and try again, or move to Groq's Developer plan for higher limits.");
