@@ -159,12 +159,12 @@ function stageRef(crop){const c=String(crop).toLowerCase();
 /* sanity ranges (days after planting) for main stages of well-studied crops, wide enough for any normal variety and season.
    They only catch clear mistakes (e.g. cotton squaring at day 15); the exact day still comes from the sources. */
 const ANCH=[
-  [/cotton/i,[[/emerg/i,4,14,"Emergence",7],[/square/i,25,48,"First square",33],[/(first|1st)\s*(flower|bloom)|^bloom|early bloom/i,50,75,"First flower",60],[/peak bloom/i,70,100,"Peak bloom",82],[/cutout|nawf/i,75,110,"Cutout",92],[/open boll/i,95,135,"First open boll",115],[/defoliat/i,115,170,"Defoliation",140]]],
+  [/cotton/i,[[/emerg/i,4,14,"Emergence",7],[/squar/i,25,48,"First square",33],[/(first|1st|early)\s*(flower|bloom)|^(bloom|flowering)\b|bloom(ing)?\s*(begins|starts)|^flowering/i,50,75,"First flower",60],[/peak bloom/i,70,100,"Peak bloom",82],[/cutout|nawf/i,75,110,"Cutout",92],[/open boll|boll open/i,95,135,"First open boll",115],[/defoliat/i,115,170,"Defoliation",140],[/harvest/i,125,200,"Harvest",160]]],
   [/maize|corn/i,[[/\bve\b|emerg/i,4,14,"VE",8],[/\bv6\b/i,18,40,"V6",28],[/\bvt\b|tassel/i,45,80,"VT",60],[/\br1\b|silk/i,48,85,"R1",64],[/\br6\b|black layer|physiological maturity/i,90,150,"R6",120]]],
   [/peanut|groundnut/i,[[/\bve\b|emerg/i,5,16,"VE",10],[/\br1\b|beginning bloom|first (flower|bloom)/i,22,45,"R1",32],[/\br3\b|beginning pod/i,40,70,"R3",55],[/\br7\b|\br8\b|harvest maturity|beginning maturity/i,100,170,"R7–R8",135]]],
   [/soy/i,[[/\bve\b|emerg/i,4,14,"VE",8],[/\br1\b|beginning bloom/i,20,70,"R1",45],[/\br8\b|full maturity/i,85,160,"R8",125]]],
 ];
-function anchorOf(crop,name){const a=ANCH.find(x=>x[0].test(crop||""));if(!a)return null;const n=String(name||"");if(/pinhead|matchhead|candle/i.test(n)&&/cotton/i.test(crop))return a[1].find(x=>x[3]=="First square");return a[1].find(x=>x[0].test(n))||null}
+function anchorOf(crop,name){const a=ANCH.find(x=>x[0].test(crop||""));if(!a)return null;const n=String(name||"");if(/pinhead|matchhead|candle|squar/i.test(n)&&/cotton/i.test(crop))return a[1].find(x=>x[3]=="First square");return a[1].find(x=>x[0].test(n))||null}
 /* does this crop's standard scale name its main stages by leaf number? true / false, or null when we don't know and the sources decide */
 const REFLEAF=c=>/sorghum/i.test(c||"")?true:(stageRef(c)?false:null);
 const leafOk=(crop,scale)=>{const r=REFLEAF(crop);return r===true||(r===null&&!!(scale&&scale.leaf))};
@@ -264,7 +264,8 @@ Rules: 6 to 11 main stages in time order from emergence to maturity or harvest, 
   S2.forEach((x,i)=>{if(RES.some(r=>resKey(r)==resKey(x)))return;RES.push({id:"r"+Date.now()+i,title:x.title,org:x.org,url:x.url,kind:x.kind,topic:x.topic,why:x.why,crop:k,cropName:C.name,area:L.name,at:Date.now(),src:"groq",pin:false,use:true,note:""})});saveRes();
   return k}
 /* window stages (with an end day) sit beside the main stages; the calendar needs at least 3 main stages and a main last stage */
-function fixWindows(C){if(!C||!Array.isArray(C.stages)||!C.stages.length)return;const st=C.stages;delete st.at(-1).end;
+function fixWindows(C){if(!C||!Array.isArray(C.stages)||!C.stages.length)return;const st=C.stages;
+  if(C.model=="dap-heat"){let ch=0;for(const s of st){const an=anchorOf(C.crop||C.name,s.n);if(an&&s.dap!=null&&(s.dap<an[1]||s.dap>an[2])){const was=s.dap;s.dap=an[4];if(s.sub)s.sub=s.sub.map(x=>({...x,dap:x.dap+(s.dap-was)}));s.rv=`Moved from day ${was} to day ${s.dap}: ${an[3]} normally falls between day ${an[1]}–${an[2]} after planting in extension guides.`;ch=1}}if(ch){st.sort((a,b)=>a.dap-b.dap);C.made={...(C.made||{}),fixed:1}}}delete st.at(-1).end;
   if(st.filter(x=>x.end==null).length<3)st.forEach(x=>delete x.end)}
 {const _mp=mergePacks;mergePacks=function(){for(const C of Object.values(packs))fixWindows(C);_mp();for(const C of Object.values(packs))if(C&&C.srcs)Object.assign(R.sources,C.srcs)}}
 
@@ -453,7 +454,7 @@ async function rebuildPack(pk,bg){const C=packs[pk];if(!C||!C.place||(REB&&REB.s
 /* quick first build, then a deeper pass in the background that reads more sources and stage timing and updates the calendar */
 let REFINE=null;const RFTRY={};
 function refineSoon(ms){clearTimeout(refineSoon.t);refineSoon.t=setTimeout(async()=>{if(REB&&REB.st=="load"){refineSoon(30000);return}
-  const pk=Object.keys(packs).find(k=>packs[k]&&packs[k].made&&(packs[k].made.quick||leafBad(packs[k])||anchorBad(packs[k]))&&packs[k].place&&(RFTRY[k]||0)<3&&fields.some(f=>isOwn(f)&&f.crop==k));if(!pk)return;
+  const pk=Object.keys(packs).find(k=>packs[k]&&packs[k].made&&(packs[k].made.quick||packs[k].made.fixed||leafBad(packs[k])||anchorBad(packs[k]))&&packs[k].place&&(RFTRY[k]||0)<3&&fields.some(f=>isOwn(f)&&f.crop==k));if(!pk)return;
   RFTRY[pk]=(RFTRY[pk]||0)+1;const ok=await rebuildPack(pk,true);refineSoon(ok?20000:180000)},ms)}
 {const _dv3=drawView;drawView=function(){_dv3.apply(this,arguments);const vm=document.querySelector(".vmain");if(!vm||!M)return;let b=$("refbar");
   const busy=REB&&REB.bg&&REB.st=="load"&&REB.pk==M.f.crop,done=REFINE&&REFINE.pk==M.f.crop;
