@@ -216,28 +216,32 @@ async function users(env, path, b) {
 /* /research {crop, place, quick}: search the web with Tavily and return short, query-relevant extracts from each page
    (PDF production guides included), so the model reads a few thousand tokens instead of browsing whole sites. */
 const SKIPD = ["farmonaut.com","amazon.com","ebay.com","facebook.com","instagram.com","pinterest.com","tiktok.com","youtube.com","reddit.com","quora.com","x.com","twitter.com","linkedin.com","alibaba.com","indiamart.com"];
-async function tavily(env, query, n) {
+async function tavily(env, query, n, basic) {
   const r = await fetch("https://api.tavily.com/search", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + env.TAVILY_API_KEY },
-    body: JSON.stringify({ query: query.slice(0, 380), search_depth: "advanced", chunks_per_source: 3, max_results: n, include_answer: false, include_raw_content: false, exclude_domains: SKIPD }), signal: AbortSignal.timeout(30000) });
+    body: JSON.stringify({ query: query.slice(0, 380), ...(basic ? { search_depth: "basic" } : { search_depth: "advanced", chunks_per_source: 3 }), max_results: n, include_answer: false, include_raw_content: false, exclude_domains: SKIPD }), signal: AbortSignal.timeout(30000) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error("search " + r.status + " " + String((d.detail && (d.detail.error || d.detail)) || d.error || "").slice(0, 120));
   return (d.results || []).filter(x => x && okUrl(x.url));
 }
+const USEFUL = /\d|day|week|stage|square|bloom|flower|boll|leaf|node|emerg|plant|sow|harvest|matur|tassel|silk|head|tiller|pod|seed|grain|spray|apply|scout|threshold|fungicide|insect|disease|weed|fertili|nitrogen|irrigat|lb|kg|ha\b|acre|dd60|gdd|heat unit/i;
+const keepUseful = t => { const s = t.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z0-9])/); const k = s.filter(x => x.length > 25 && USEFUL.test(x)); return (k.length >= 2 ? k : s).join(" "); };
 async function research(env, b) {
   if (!env.TAVILY_API_KEY) throw new Error("research needs TAVILY_API_KEY");
   const crop = String(b.crop || "").slice(0, 80), place = String(b.place || "").slice(0, 120), quick = !!b.quick;
   if (!crop) throw new Error("crop is needed");
-  const key = ["rs3", crop, place, quick ? "q" : "f"].join("|").toLowerCase();
+  const region = place.split(",").map(s => s.trim()).filter(Boolean).slice(-2).join(", ") || place;
+  const key = ["rs4", crop, region, quick ? "q" : "f"].join("|").toLowerCase();
+  if (env.CACHE && quick) { const full = await env.CACHE.get(["rs4", crop, region, "f"].join("|").toLowerCase(), "json"); if (full) return { items: full.items.slice(0, 8), cached: true }; }
   if (env.CACHE) { const hit = await env.CACHE.get(key, "json"); if (hit) return { ...hit, cached: true }; }
   const Q = [
-    [`${crop} production guide ${place} growth stages days after planting`, 6],
-    [`${crop} ${place} extension planting date crop stages timing management calendar`, 5],
+    [`${crop} production guide ${region} growth stages days after planting`, 6],
+    [`${crop} ${region} extension planting date crop stages timing management calendar`, 5],
   ];
-  if (!quick) Q.push([`${crop} diseases management ${place} extension fungicide timing`, 4], [`${crop} insect pests scouting thresholds ${place} extension`, 4], [`${crop} fertilizer irrigation weed control ${place} extension guide`, 4]);
-  const got = await Promise.allSettled(Q.map(([q, n]) => tavily(env, q, n)));
+  if (!quick) Q.push([`${crop} diseases management ${region} extension fungicide timing`, 4, 1], [`${crop} insect pests scouting thresholds ${region} extension`, 4, 1], [`${crop} fertilizer irrigation weed control ${region} extension guide`, 4, 1]);
+  const got = await Promise.allSettled(Q.map(([q, n, b]) => tavily(env, q, n, b)));
   const seen = new Set(), items = [];
   got.forEach((g, i) => { if (g.status !== "fulfilled") return; for (const x of g.value) { const k = x.url.replace(/[#?].*$/, "").replace(/\/$/, "").toLowerCase(); if (seen.has(k)) continue; seen.add(k);
-    items.push({ title: String(x.title || "").slice(0, 180), url: x.url, org: new URL(x.url).hostname.replace(/^www\./, ""), text: String(x.content || "").replace(/\s+/g, " ").slice(0, quick ? 1400 : 1800), score: +x.score || 0, q: i }); } });
+    items.push({ title: String(x.title || "").slice(0, 180), url: x.url, org: new URL(x.url).hostname.replace(/^www\./, ""), text: keepUseful(String(x.content || "")).slice(0, quick ? 1200 : 1500), score: +x.score || 0, q: i }); } });
   const errs = got.filter(g => g.status === "rejected").map(g => String(g.reason && g.reason.message || g.reason));
   if (!items.length && errs.length) throw new Error(errs[0]);
   /* trust order: universities, extension, government, FAO/CGIAR and crop boards first; commercial blogs only fill gaps */
