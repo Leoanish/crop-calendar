@@ -1404,6 +1404,28 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
 .rms:not(.fut) span{color:var(--ink)}
 .rms:hover span,.rms:focus-visible span{background:color-mix(in srgb,var(--stc) 18%,var(--solid));color:var(--ink)}
 .rms:focus-visible i{outline:2px solid var(--ink);outline-offset:2px}
+
+/* v37: detailed season bar: a job lane and a "now" strip */
+.rtrack.det{height:82px}.rtrack.det.two{height:100px}
+.rjl{position:absolute;left:0;right:0;bottom:6px;height:1px;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--ink2) 25%,transparent) 0 3px,transparent 3px 6px)}
+.rjob{all:unset;position:absolute;bottom:2px;width:8px;height:8px;margin-left:-4px;border-radius:2.5px;background:var(--kc);box-shadow:0 0 0 1.5px var(--solid);cursor:pointer;z-index:1}
+.rjob.fut{background:color-mix(in srgb,var(--kc) 55%,var(--solid));box-shadow:0 0 0 1.5px var(--solid),inset 0 0 0 1.5px var(--kc)}
+.rjob.done{opacity:.35}
+.rjob:hover,.rjob:focus-visible{transform:scale(1.35)}
+.rfocus{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.rfi{all:unset;box-sizing:border-box;position:relative;display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px;border-radius:9px;font:500 12px/1.3 var(--sans);color:var(--ink2);background:color-mix(in srgb,var(--ink2) 6%,var(--solid));border:1px solid color-mix(in srgb,var(--ink2) 12%,transparent);overflow:hidden}
+.rfi b{color:var(--ink);font-weight:650}
+.rfi i{flex:none;width:9px;height:9px;border-radius:3px;background:var(--stc)}
+.rfi i.d{transform:rotate(45deg);border-radius:2px}
+.rfi.now{background:color-mix(in srgb,var(--stc) 14%,var(--solid));border-color:color-mix(in srgb,var(--stc) 45%,transparent);padding-bottom:7px}
+.rfi.now em{position:absolute;left:0;bottom:0;height:3px;background:var(--stc);border-radius:0 2px 2px 0}
+.rfi.go{cursor:pointer}.rfi.go:hover{border-color:var(--stc)}
+.rfi.tip{flex:1 1 260px;background:color-mix(in srgb,#e0a100 10%,var(--solid));border-color:color-mix(in srgb,#e0a100 35%,transparent)}
+@media (max-width:640px){.rfi{font-size:11.5px;padding:4px 8px}.rfi.tip{flex-basis:100%}}
+.rfi b{white-space:nowrap}
+.rjl span{position:absolute;right:0;bottom:3px;font:600 9.5px var(--mono,ui-monospace,monospace);color:var(--ink2);opacity:.7;background:var(--solid);padding-left:4px;text-transform:uppercase;letter-spacing:.06em}
+.rfi.tip{display:block;line-height:1.45}
+.rfi.now{display:block;line-height:1.45}.rfi.now i{display:inline-block;margin-right:6px;vertical-align:-1px}.rfi.now b{white-space:normal}
 </style>
 </head>
 <body>
@@ -1429,18 +1451,18 @@ body.nofld .vmain>:not(#demobar):not(#plaincal),body.nofld #panel,body.nofld .se
     <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="n_cancel">Cancel</button><button type="submit" class="btn pri">Add field</button></div>
   </form></div></div>
 
-<script src="js/core.js?v=48"></script>
-<script src="js/views.js?v=48"></script>
-<script src="js/features.js?v=48"></script>
-<script src="js/design.js?v=48"></script>
-<script src="js/tools.js?v=48"></script>
-<script src="js/polish.js?v=48"></script>
-<script src="js/plus.js?v=48"></script>
-<script src="js/res.js?v=48"></script>
-<script src="js/ai.js?v=48"></script>
-<script src="js/world.js?v=48"></script>
-<script src="js/acct.js?v=48"></script>
-<script src="js/ics.js?v=48"></script>
-<script src="js/app.js?v=48"></script>
+<script src="js/core.js?v=52"></script>
+<script src="js/views.js?v=52"></script>
+<script src="js/features.js?v=52"></script>
+<script src="js/design.js?v=52"></script>
+<script src="js/tools.js?v=52"></script>
+<script src="js/polish.js?v=52"></script>
+<script src="js/plus.js?v=52"></script>
+<script src="js/res.js?v=52"></script>
+<script src="js/ai.js?v=52"></script>
+<script src="js/world.js?v=52"></script>
+<script src="js/acct.js?v=52"></script>
+<script src="js/ics.js?v=52"></script>
+<script src="js/app.js?v=52"></script>
 </body>
 </html>
